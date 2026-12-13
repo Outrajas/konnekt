@@ -779,8 +779,10 @@ async def run_research(
     init_schema(conn)
     rows = conn.execute(
         """SELECT DISTINCT c.name, c.domain
-           FROM company c JOIN job j ON j.company_id=c.id
-           WHERE (j.profile_id=? OR j.profile_id IS NULL)
+           FROM company c
+           LEFT JOIN job j ON j.company_id=c.id
+           WHERE (j.id IS NOT NULL AND (j.profile_id=? OR j.profile_id IS NULL))
+              OR c.source='csv'
            ORDER BY c.name""",
         (profile_id,),
     ).fetchall()
