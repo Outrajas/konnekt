@@ -325,11 +325,40 @@ def _write_draft_file(
     person_name: str,
     subject: str,
     body: str,
+    *,
+    to_email: str = "",
+    verification_verdict: str = "",
+    verification_method: str = "",
+    confidence: float | None = None,
+    alternatives: list[str] | None = None,
 ) -> Path:
     out_dir = settings.output_dir / "drafts"
     out_dir.mkdir(parents=True, exist_ok=True)
     path = out_dir / f"{_slugify(company)}__{_slugify(person_name)}.md"
-    content = f"# {company} - {person_name}\n\n**Subject:** {subject}\n\n---\n\n{body}\n"
+    parts: list[str] = []
+    is_verified = verification_verdict == "send"
+    if to_email:
+        score_str = f"{confidence:.2f}" if confidence is not None else "0.00"
+        method_label = verification_method or "pattern_only"
+        fm_lines = ["---", f"to: {to_email}"]
+        if is_verified:
+            fm_lines.append(f"to_verification: verified ({method_label}, score {score_str})")
+        else:
+            fm_lines.append(f"to_verification: {method_label} (score {score_str})")
+            if alternatives:
+                fm_lines.append(f"to_alternatives: [{', '.join(alternatives)}]")
+        fm_lines.append("---")
+        parts.append("\n".join(fm_lines))
+    parts.append(f"# {company} - {person_name}")
+    if to_email and not is_verified:
+        parts.append(
+            "> ⚠️ **Email unverified.** Best guess from pattern inference. "
+            "Confirm before sending or reach out via LinkedIn instead."
+        )
+    parts.append(f"**Subject:** {subject}")
+    parts.append("---")
+    parts.append(body)
+    content = "\n\n".join(parts) + "\n"
     # Explicit UTF-8 with newline="\n" to avoid platform EOL + encoding issues
     with path.open("w", encoding="utf-8", newline="\n") as fh:
         fh.write(content)
@@ -426,11 +455,11 @@ async def run_draft_e2e(
     profile_id: str = "ai_ml",
     max_people: int = 10,
     dry_run: bool = False,
-    include_unverified: bool = False,
+    include_unverified: bool = True,
     llm_client=None,
     fetcher=None,
 ) -> DraftE2EResult:
-    """For each person with a sendable email + associated job, draft an email."""
+    """For each person with a non-killed email + associated job, draft an email."""
     verdict_clause = (
         "  AND COALESCE(ec.verification_verdict, 'unknown') != 'kill' "
         if include_unverified
@@ -449,7 +478,7 @@ async def run_draft_e2e(
             "       j.description AS job_description, "
             "       j.salary_min, j.salary_max, j.salary_currency, j.tech_stack_json, "
             "       ec.id AS email_candidate_id, ec.email, ec.confidence, "
-            "       ec.evidence_tier, ec.verification_verdict "
+            "       ec.evidence_tier, ec.verification_method, ec.verification_verdict "
             "FROM person p "
             "JOIN company c ON c.id = p.company_id "
             "LEFT JOIN email_candidate ec ON ec.person_id = p.id "
@@ -458,7 +487,7 @@ async def run_draft_e2e(
             "  AND c.domain NOT LIKE '%.wellfound' "
             + verdict_clause
             + "  AND (j.profile_id = ? OR j.profile_id IS NULL) "
-            "ORDER BY ec.confidence DESC, p.id"
+            "ORDER BY ec.confidence DESC, ec.id ASC, p.id"
         , (profile_id,)).fetchall()
 
         ev_rows = conn.execute(
@@ -490,8 +519,9 @@ async def run_draft_e2e(
             "notes": prof_row["notes"] or "",
         }
 
-    # Pick best email per person (highest confidence, only sendable)
+    # Pick best email per person (highest confidence, preserving alternatives)
     best_email_by_person: dict[int, dict] = {}
+    alt_emails_by_person: dict[int, list[str]] = {}
     person_job: dict[int, dict] = {}
     for row in rows:
         pid = int(row["person_id"])
@@ -502,7 +532,13 @@ async def run_draft_e2e(
             continue
         existing = best_email_by_person.get(pid)
         if existing is None or (row["confidence"] or 0) > (existing["confidence"] or 0):
+            if existing is not None and existing["email"] not in alt_emails_by_person.get(pid, []):
+                alt_emails_by_person.setdefault(pid, []).append(existing["email"])
             best_email_by_person[pid] = dict(row)
+        elif email != existing["email"] and email not in alt_emails_by_person.get(pid, []):
+            alts = alt_emails_by_person.setdefault(pid, [])
+            if len(alts) < 5:
+                alts.append(email)
 
     result = DraftE2EResult()
     processed = 0
@@ -582,7 +618,20 @@ async def run_draft_e2e(
         draft_path = None
         persisted = False
         if not dry_run:
-            draft_path = _write_draft_file(settings, company, name, draft.subject, draft.body)
+            draft_path = _write_draft_file(
+                settings,
+                company,
+                name,
+                draft.subject,
+                draft.body,
+                to_email=str(email_row.get("email") or ""),
+                verification_verdict=str(email_row.get("verification_verdict") or "unknown"),
+                verification_method=str(email_row.get("verification_method") or "pattern_only"),
+                confidence=float(email_row["confidence"])
+                if email_row.get("confidence") is not None
+                else None,
+                alternatives=alt_emails_by_person.get(pid, []),
+            )
             job_id_val = int(job_row["job_id"]) if job_row.get("job_id") else None
             ec_id_val = (
                 int(email_row["email_candidate_id"])

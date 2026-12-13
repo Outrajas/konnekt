@@ -491,6 +491,11 @@ def prepare_existing_command(
         "--live/--quiet",
         help="Stream every fetch, search, browser, LLM, and SMTP step in terminal.",
     ),
+    require_verified: bool = typer.Option(
+        False,
+        "--require-verified",
+        help="Only draft contacts with verified ('send') email addresses.",
+    ),
     dry_run: bool = typer.Option(False, "--dry-run", help="Preview without network or DB writes."),
 ) -> None:
     """Resolve domains and run full job/person/email/draft enrichment on jobs already in DB."""
@@ -524,6 +529,7 @@ def prepare_existing_command(
             dry_run=dry_run,
             use_search=True,
             use_research=True,
+            include_unverified=not require_verified,
         )
     )
     table = Table(title=f"prepare-existing (profile={profile})", show_header=True)
@@ -685,6 +691,11 @@ def run_all_command(
         help="Run bounded multi-query research before people discovery.",
     ),
     dry_run: bool = typer.Option(False, "--dry-run", help="No network, no LLM, no writes."),
+    require_verified: bool = typer.Option(
+        False,
+        "--require-verified",
+        help="Only draft contacts with verified ('send') email addresses.",
+    ),
     live: bool = typer.Option(
         False,
         "--live",
@@ -878,6 +889,7 @@ def run_all_command(
             dry_run=dry_run,
             use_search=search,
             use_research=research,
+            include_unverified=not require_verified,
             progress=live_progress if live else None,
         )
     )
@@ -2212,8 +2224,13 @@ def draft_e2e_command(
         "--dry-run",
         help="Template draft (no LLM call); useful for offline tests.",
     ),
+    require_verified: bool = typer.Option(
+        False,
+        "--require-verified",
+        help="Only draft contacts with verified ('send') email addresses.",
+    ),
 ) -> None:
-    """Draft personalized outreach for persons with sendable emails."""
+    """Draft personalized outreach for discovered contacts."""
     import asyncio as _asyncio
 
     from konnekt.stages.draft_e2e import run_draft_e2e
@@ -2224,6 +2241,7 @@ def draft_e2e_command(
             profile_id=profile,
             max_people=max_people,
             dry_run=dry_run,
+            include_unverified=not require_verified,
         )
     )
 
@@ -2275,6 +2293,11 @@ def e2e_command(
     dry_run: bool = typer.Option(
         False, "--dry-run", help="Run offline (no network/LLM), skip persistence."
     ),
+    require_verified: bool = typer.Option(
+        False,
+        "--require-verified",
+        help="Only draft contacts with verified ('send') email addresses.",
+    ),
 ) -> None:
     """Run the full pipeline: discover -> intel -> people -> email -> draft -> review CSV."""
     import asyncio as _asyncio
@@ -2290,6 +2313,7 @@ def e2e_command(
             max_people=max_people,
             max_drafts=max_drafts,
             dry_run=dry_run,
+            include_unverified=not require_verified,
         )
     )
 
@@ -2371,6 +2395,11 @@ def e2e_shortlist_command(
     india_only: bool = typer.Option(True, "--india-only/--all-locations"),
     max_companies: Annotated[int, typer.Option("--max-companies", min=1)] = 10,
     max_people_per_company: Annotated[int, typer.Option("--max-people-per-company")] = 5,
+    require_verified: bool = typer.Option(
+        False,
+        "--require-verified",
+        help="Only draft contacts with verified ('send') email addresses.",
+    ),
     dry_run: bool = typer.Option(False, "--dry-run"),
 ) -> None:
     """Chain: filter jobs by LLM classification → people → email → draft.
@@ -2469,6 +2498,7 @@ def e2e_shortlist_command(
             profile_id=profile,
             max_people=max_companies * max_people_per_company,
             dry_run=False,
+            include_unverified=not require_verified,
         )
     )
     console.print(

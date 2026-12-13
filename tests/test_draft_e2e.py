@@ -248,3 +248,57 @@ def test_run_e2e_skips_persons_without_email(settings):
     # Bob has no email, so not drafted
     names = [p.name for p in result.people]
     assert "Bob Jones" not in names
+
+
+def test_run_e2e_drafts_unverified_by_default_and_marks_header(settings, seeded):
+    conn = connect(settings.db_path)
+    try:
+        conn.execute("DELETE FROM email_candidate")
+        now = "2026-12-13T00:00:00Z"
+        conn.execute(
+            "INSERT INTO email_candidate(person_id, email, pattern, source, "
+            "evidence_tier, verification_method, verification_verdict, confidence, created_at) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (seeded["person_id"], "jane.smith@augury.com", "first.last", "pattern",
+             "C", "pattern_only", "unknown", 0.10, now),
+        )
+        conn.execute(
+            "INSERT INTO email_candidate(person_id, email, pattern, source, "
+            "evidence_tier, verification_method, verification_verdict, confidence, created_at) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (seeded["person_id"], "jsmith@augury.com", "flast", "pattern",
+             "C", "pattern_only", "unknown", 0.10, now),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+    # Strict opt-out skips unverified pattern_only candidates
+    strict = asyncio.run(
+        run_draft_e2e(
+            settings,
+            profile_id="ai_ml",
+            max_people=5,
+            dry_run=True,
+            include_unverified=False,
+        )
+    )
+    assert strict.total_drafted == 0
+
+    # Default (include_unverified=True) writes marked unverified draft
+    fake = _FakeLLM(DraftResponse(
+        subject="ML Engineer role at Augury",
+        body="Hi Jane, reaching out about the Senior ML Engineer role at Augury. " + "x" * 100,
+        evidence_used=["open_role"],
+    ))
+    permissive = asyncio.run(
+        run_draft_e2e(settings, profile_id="ai_ml", max_people=5, llm_client=fake)
+    )
+    assert permissive.total_drafted == 1
+    assert permissive.total_persisted == 1
+    draft_file = settings.output_dir / "drafts" / "augury__jane_smith.md"
+    content = draft_file.read_text(encoding="utf-8")
+    assert "to: jane.smith@augury.com" in content
+    assert "to_verification: pattern_only (score 0.10)" in content
+    assert "to_alternatives: [jsmith@augury.com]" in content
+    assert "Email unverified" in content

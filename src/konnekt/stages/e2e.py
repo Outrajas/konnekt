@@ -104,6 +104,7 @@ async def run_full_e2e(
     dry_run: bool = False,
     use_search: bool = False,
     use_research: bool = True,
+    include_unverified: bool = True,
     llm_client=None,
     fetcher=None,
     progress: Callable[[str, dict[str, object]], None] | None = None,
@@ -310,6 +311,7 @@ async def run_full_e2e(
             profile_id=profile_id,
             max_people=max_drafts,
             dry_run=dry_run,
+            include_unverified=include_unverified,
             llm_client=llm_client,
         )
         # Surface any per-person error notes so the summary is diagnostic
