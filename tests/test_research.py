@@ -153,3 +153,13 @@ def test_research_aborts_on_search_exhausted(tmp_path, monkeypatch):
     )
     assert result.stop_reason.startswith("search_unreachable")
     assert result.queries_used == 1
+
+
+def test_emails_filters_support_and_role_inboxes() -> None:
+    from konnekt.stages.research import _emails
+
+    found = _emails(
+        "Email support@uniphore.com, qforsalessupport@uniphore.com, "
+        "noreply@uniphore.com or umesh.sachdev@uniphore.com"
+    )
+    assert found == ["umesh.sachdev@uniphore.com"]

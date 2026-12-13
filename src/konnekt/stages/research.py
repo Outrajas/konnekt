@@ -67,18 +67,24 @@ def _tokens(value: object) -> int:
     return max(1, len(str(value)) // 4)
 
 
+_ROLE_INBOX_LOCAL_PARTS = frozenset({
+    "info", "hello", "contact", "careers", "jobs", "hr", "support",
+    "sales", "help", "privacy", "legal", "security", "press", "media",
+    "marketing", "admin", "billing", "feedback", "noreply", "no-reply",
+})
+
+
 def _emails(text: str) -> list[str]:
-    return sorted(
-        {
-            value.lower()
-            for value in re.findall(
-                r"\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b", text, re.I
-            )
-            if not value.lower().endswith((".png", ".jpg", ".jpeg"))
-            and value.split("@", 1)[0].lower()
-            not in {"info", "hello", "contact", "careers", "jobs", "hr"}
-        }
-    )
+    out: set[str] = set()
+    for value in re.findall(r"\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b", text, re.I):
+        low = value.lower()
+        local = low.split("@", 1)[0]
+        if low.endswith((".png", ".jpg", ".jpeg")):
+            continue
+        if local in _ROLE_INBOX_LOCAL_PARTS or local.endswith(("support", "noreply", "no-reply")):
+            continue
+        out.add(low)
+    return sorted(out)
 
 
 def _queries(company: str, role: str, domain: str, *, bangalore: bool = False) -> list[str]:

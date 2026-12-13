@@ -186,3 +186,16 @@ async def test_token_bucket_waits_for_refill() -> None:
     await bucket.acquire()
     assert delays == [60.0]
     assert now[0] == 60.0
+
+
+def test_local_model_sequence_prefers_explicit_role_model(tmp_path) -> None:
+    s = make_settings(tmp_path).model_copy(
+        update={
+            "llm_model": "cloud-model",
+            "llm_draft_model": "local-draft-gguf",
+            "llm_rotate": False,
+        }
+    )
+    client = LLMClient(s)
+    assert client._local_model_sequence("drafting") == ["local-draft-gguf"]
+    assert client._local_model_sequence("reasoning") == ["cloud-model"]

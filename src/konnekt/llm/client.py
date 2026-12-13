@@ -139,8 +139,9 @@ class LLMClient:
             self._rotation_idx += 1
             tier_pool = tier_pool[shift:] + tier_pool[:shift]
         if not getattr(self.settings, "llm_rotate", False):
-            # Pin to 1 model in memory at a time so local VRAM isn't thrashed swapping weights.
-            pinned = self.settings.llm_model or fast or reasoning or drafting
+            # Pin to 1 model in memory at a time (prefer explicit role model, else llm_model).
+            role_model = self._role_model(role)
+            pinned = role_model or self.settings.llm_model or fast or reasoning or drafting
             return [pinned] if pinned else []
         seen: list[str] = []
         for m in [*tier_pool, *tail]:
