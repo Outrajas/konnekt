@@ -399,9 +399,9 @@ async def test_manual_send_requires_explicit_toggle_and_records_outreach(tmp_pat
     base_settings = Settings(
         _env_file=None,
         db_path=db,
-        operator_name="Ojas Apratim",
-        operator_email="apratimojas@gmail.com",
-        smtp_send_user="apratimojas@gmail.com",
+        operator_name="Operator",
+        operator_email="operator@example.invalid",
+        smtp_send_user="operator@example.invalid",
         smtp_send_password=SecretStr("app-pass-16-chars"),
         smtp_send_enabled=False,
     )
@@ -420,7 +420,7 @@ async def test_manual_send_requires_explicit_toggle_and_records_outreach(tmp_pat
         sent_msgs.append(msg)
 
     enabled_settings = base_settings.model_copy(update={"smtp_send_enabled": True})
-    pdf_file = tmp_path / "ojas_apratim_resume.pdf"
+    pdf_file = tmp_path / "operator_resume.pdf"
     pdf_file.write_bytes(b"%PDF-1.4\n%test\n")
     res = await send_manual_draft(
         enabled_settings,
@@ -433,11 +433,11 @@ async def test_manual_send_requires_explicit_toggle_and_records_outreach(tmp_pat
     )
     assert res.sent is True
     assert len(sent_msgs) == 1
-    assert "apratimojas@gmail.com" in sent_msgs[0]["From"]
+    assert "operator@example.invalid" in sent_msgs[0]["From"]
     assert sent_msgs[0]["To"] == "jane@acme.ai"
     attachments = list(sent_msgs[0].iter_attachments())
     assert len(attachments) == 1
-    assert attachments[0].get_filename() == "ojas_apratim_resume.pdf"
+    assert attachments[0].get_filename() == "operator_resume.pdf"
 
     # Second send to the same person must be blocked by outreach deduplication
     with pytest.raises(ManualSendRefused, match="already contacted"):

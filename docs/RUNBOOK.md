@@ -208,7 +208,7 @@ exit IP for the whole run.
 
 ```powershell
 konnekt domain-check                      # uses KONNEKT_SMTP_MAIL_FROM
-konnekt domain-check --domain outrajas.tech
+konnekt domain-check --domain example.invalid
 ```
 
 It reports MX (can receive), SPF (can send), DMARC and DKIM, and prints the exact
@@ -227,9 +227,9 @@ With a real identity configured, verification runs in `domain` mode:
 
 ```ini
 KONNEKT_SMTP_VERIFY_MODE=domain
-KONNEKT_SMTP_MAIL_FROM=verify@outrajas.tech
-KONNEKT_OPERATOR_NAME=Ojas
-KONNEKT_OPERATOR_EMAIL=ojas@outrajas.tech
+KONNEKT_SMTP_MAIL_FROM=verify@example.invalid
+KONNEKT_OPERATOR_NAME=Operator
+KONNEKT_OPERATOR_EMAIL=operator@example.invalid
 ```
 
 `OPERATOR_*` is what appears as the sign-off in every generated draft, so the
