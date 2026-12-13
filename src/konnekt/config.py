@@ -176,6 +176,26 @@ class Settings(BaseSettings):
         default=180.0,
         validation_alias=AliasChoices("LLM_LOCAL_TIMEOUT_S", "KONNEKT_LLM_LOCAL_TIMEOUT_S"),
     )
+    llm_draft_max_tokens: int = Field(
+        default=600,
+        validation_alias=AliasChoices("LLM_DRAFT_MAX_TOKENS", "KONNEKT_LLM_DRAFT_MAX_TOKENS"),
+    )
+    llm_draft_timeout_s: float = Field(
+        default=120.0,
+        validation_alias=AliasChoices("LLM_DRAFT_TIMEOUT_S", "KONNEKT_LLM_DRAFT_TIMEOUT_S"),
+    )
+    llm_draft_retry_timeout_s: float = Field(
+        default=90.0,
+        validation_alias=AliasChoices(
+            "LLM_DRAFT_RETRY_TIMEOUT_S", "KONNEKT_LLM_DRAFT_RETRY_TIMEOUT_S"
+        ),
+    )
+    llm_draft_fallback_model: str = Field(
+        default="qwen3.5:4b",
+        validation_alias=AliasChoices(
+            "LLM_DRAFT_FALLBACK_MODEL", "KONNEKT_LLM_DRAFT_FALLBACK_MODEL"
+        ),
+    )
     llm_remote_enabled: bool = Field(
         default=True,
         validation_alias=AliasChoices("LLM_REMOTE_ENABLED", "KONNEKT_LLM_REMOTE_ENABLED"),

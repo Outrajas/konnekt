@@ -302,3 +302,59 @@ def test_run_e2e_drafts_unverified_by_default_and_marks_header(settings, seeded)
     assert "to_verification: pattern_only (score 0.10)" in content
     assert "to_alternatives: [jsmith@augury.com]" in content
     assert "Email unverified" in content
+
+
+def test_person_context_truncated_to_max_chars() -> None:
+    from konnekt.stages.draft_e2e import _build_user_prompt
+
+    long_facts = [f"person_intel_{i}: " + ("x" * 300) for i in range(1, 15)]
+    prompt = _build_user_prompt(
+        {"first_name": "Claire", "last_name": "Darling", "title": "CMO"},
+        {"title": "VP Marketing", "location": "Remote"},
+        "Uniphore",
+        {"skills": ["python"], "target_titles": ["ML"], "localities": ["Bengaluru"], "notes": ""},
+        long_facts,
+    )
+    facts_section = prompt.split("PROVENANCED FACTS ABOUT THE RECIPIENT OR JOB\n", 1)[1].split(
+        "\n\nDraft a personalized", 1
+    )[0]
+    assert len(facts_section) <= 1500
+
+
+def test_run_e2e_drafts_person_even_without_job_row(settings) -> None:
+    conn = connect(settings.db_path)
+    try:
+        now = "2026-12-13T00:00:00Z"
+        conn.execute(
+            "INSERT INTO company(name, domain, source, created_at) VALUES (?, ?, ?, ?)",
+            ("Uniphore", "uniphore.com", "csv", now),
+        )
+        cid = conn.execute("SELECT MAX(id) FROM company").fetchone()[0]
+        conn.execute(
+            "INSERT INTO person(company_id, first_name, last_name, title, role_class, status, "
+            "created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            (cid, "Claire", "Darling", "CMO", "exec", "verified", now, now),
+        )
+        pid = conn.execute("SELECT MAX(id) FROM person").fetchone()[0]
+        conn.execute(
+            "INSERT INTO email_candidate(person_id, email, pattern, source, evidence_tier, "
+            "verification_method, verification_verdict, confidence, created_at) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (pid, "claire.darling@uniphore.com", "first.last", "pattern", "C",
+             "pattern_only", "unknown", 0.10, now),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+    fake = _FakeLLM(
+        DraftResponse(
+            subject="AI pipeline experience for Uniphore",
+            body="Hi Claire, reaching out regarding enterprise AI engineering at Uniphore. "
+            + "x" * 100,
+            evidence_used=["recipient_title"],
+        )
+    )
+    result = asyncio.run(run_draft_e2e(settings, profile_id="ai_ml", max_people=5, llm_client=fake))
+    assert result.total_drafted == 1
+    assert result.total_persisted == 1

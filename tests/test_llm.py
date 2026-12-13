@@ -316,3 +316,83 @@ async def test_warm_up_local_pings_normalized_url(tmp_path) -> None:
         )
         assert await client.warm_up_local() is True
         assert route.call_count == 1
+
+
+@pytest.mark.asyncio
+async def test_draft_max_tokens_and_timeout_fallback(tmp_path) -> None:
+    import json
+
+    import httpx
+
+    s = make_settings(tmp_path).model_copy(
+        update={
+            "llm_local_base_url": "http://127.0.0.1:11434",
+            "llm_draft_model": "Qwythos-9B",
+            "llm_draft_fallback_model": "qwen3.5:4b",
+            "llm_draft_max_tokens": 600,
+            "llm_draft_timeout_s": 120.0,
+            "llm_draft_retry_timeout_s": 90.0,
+            "llm_remote_enabled": False,
+        }
+    )
+
+    async def no_sleep(_seconds: float) -> None:
+        return None
+
+    client = LLMClient(s, sleep=no_sleep)
+    seen_payloads: list[dict] = []
+
+    with respx.mock(assert_all_called=True) as mock:
+        route = mock.post("http://127.0.0.1:11434/v1/chat/completions")
+
+        def side_effect(request):
+            payload = json.loads(request.content.decode("utf-8"))
+            seen_payloads.append(payload)
+            if len(seen_payloads) == 1:
+                raise httpx.ReadTimeout("slow primary draft model")
+            return response('{"ok": true}')
+
+        route.side_effect = side_effect
+        res = await client.chat_json("sys", "draft-user", Ping, role="drafting")
+        assert res.ok
+        assert [p["model"] for p in seen_payloads] == ["Qwythos-9B", "qwen3.5:4b"]
+        assert all(p.get("max_tokens") == 600 for p in seen_payloads)
+
+
+@pytest.mark.asyncio
+async def test_http_400_falls_back_without_marking_exhausted(tmp_path, caplog) -> None:
+    s = make_settings(tmp_path).model_copy(
+        update={
+            "llm_local_base_url": "http://127.0.0.1:11434",
+            "llm_local_model": "qwen3.5:4b",
+            "llm_remote_enabled": True,
+            "llm_switch_on_limit": True,
+        }
+    )
+    client = LLMClient(s)
+    remote_calls = 0
+
+    with caplog.at_level(logging.ERROR), respx.mock(assert_all_called=True) as mock:
+        remote = mock.post("https://llm.example/v1/chat/completions")
+        local = mock.post("http://127.0.0.1:11434/v1/chat/completions")
+
+        def remote_side_effect(_request):
+            nonlocal remote_calls
+            remote_calls += 1
+            if remote_calls == 1:
+                return Response(400, text='{"error": {"message": "context length exceeded"}}')
+            return response('{"ok": true}')
+
+        remote.side_effect = remote_side_effect
+        local.mock(return_value=response('{"ok": true}'))
+
+        # Call 1: 400 on remote -> logs 400 body & falls back to local, NOT exhausted
+        r1 = await client.chat_json("sys", "too-long", Ping)
+        assert r1.ok
+        assert client._remote_exhausted_today() is False
+        assert "context length exceeded" in caplog.text
+
+        # Call 2: remote IS still attempted because 400 != quota exhaustion
+        r2 = await client.chat_json("sys", "short", Ping)
+        assert r2.ok
+        assert remote_calls == 2

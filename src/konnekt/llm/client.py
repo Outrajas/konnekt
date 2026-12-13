@@ -327,6 +327,9 @@ class LLMClient:
         temperature: float = 0.0,
         prompt_version: str = "",
         role: str = "default",
+        max_tokens: int | None = None,
+        timeout_override: float | None = None,
+        max_attempts: int | None = None,
     ) -> T:
         return await self._chat_on(
             base_url,
@@ -338,6 +341,9 @@ class LLMClient:
             temperature=temperature,
             prompt_version=prompt_version,
             role=role,
+            max_tokens=max_tokens,
+            timeout_override=timeout_override,
+            max_attempts=max_attempts,
         )
 
     async def _complete_local(
@@ -352,6 +358,9 @@ class LLMClient:
         temperature: float = 0.0,
         prompt_version: str = "",
         role: str = "default",
+        max_tokens: int | None = None,
+        timeout_override: float | None = None,
+        max_attempts: int | None = None,
     ) -> T:
         return await self._chat_on(
             base_url,
@@ -363,6 +372,9 @@ class LLMClient:
             temperature=temperature,
             prompt_version=prompt_version,
             role=role,
+            max_tokens=max_tokens,
+            timeout_override=timeout_override,
+            max_attempts=max_attempts,
         )
 
     async def chat_json(
@@ -374,12 +386,64 @@ class LLMClient:
         temperature: float = 0.0,
         prompt_version: str = "",
         role: Literal["default", "fast", "reasoning", "drafting"] = "default",
+        max_tokens: int | None = None,
     ) -> T:
         endpoints = self._endpoints(role=role)
         switch_on_limit = bool(getattr(self.settings, "llm_switch_on_limit", True))
+        eff_max_tokens = (
+            max_tokens
+            if max_tokens is not None
+            else (
+                int(getattr(self.settings, "llm_draft_max_tokens", 600) or 600)
+                if role == "drafting"
+                else None
+            )
+        )
         for index, (base_url, api_key, model) in enumerate(endpoints):
             is_local = _is_local_url(base_url)
             try:
+                if is_local and role == "drafting":
+                    primary_timeout = float(
+                        getattr(self.settings, "llm_draft_timeout_s", 120.0) or 120.0
+                    )
+                    retry_timeout = float(
+                        getattr(self.settings, "llm_draft_retry_timeout_s", 90.0) or 90.0
+                    )
+                    fallback_model = getattr(
+                        self.settings, "llm_draft_fallback_model", "qwen3.5:4b"
+                    )
+                    rungs: list[tuple[str, float]] = [(model, primary_timeout)]
+                    if fallback_model and fallback_model != model:
+                        rungs.append((fallback_model, retry_timeout))
+                    elif retry_timeout != primary_timeout:
+                        rungs.append((model, retry_timeout))
+                    last_exc: LLMOutputError | None = None
+                    for rung_model, rung_timeout in rungs:
+                        try:
+                            return await self._complete_local(
+                                base_url,
+                                api_key,
+                                rung_model,
+                                system,
+                                user,
+                                schema,
+                                temperature=temperature,
+                                prompt_version=prompt_version,
+                                role=role,
+                                max_tokens=eff_max_tokens,
+                                timeout_override=rung_timeout,
+                                max_attempts=1,
+                            )
+                        except LLMOutputError as exc:
+                            last_exc = exc
+                            log.warning(
+                                "draft model %s failed/timed out (%.0fs): %s",
+                                rung_model,
+                                rung_timeout,
+                                str(exc)[:160],
+                            )
+                    if last_exc is not None:
+                        raise last_exc
                 if is_local:
                     return await self._complete_local(
                         base_url,
@@ -391,6 +455,7 @@ class LLMClient:
                         temperature=temperature,
                         prompt_version=prompt_version,
                         role=role,
+                        max_tokens=eff_max_tokens,
                     )
                 return await self._complete_remote(
                     base_url,
@@ -402,6 +467,7 @@ class LLMClient:
                     temperature=temperature,
                     prompt_version=prompt_version,
                     role=role,
+                    max_tokens=eff_max_tokens,
                 )
             except RateLimitError as exc:
                 if (
@@ -456,6 +522,9 @@ class LLMClient:
         temperature: float = 0.0,
         prompt_version: str = "",
         role: str = "default",
+        max_tokens: int | None = None,
+        timeout_override: float | None = None,
+        max_attempts: int | None = None,
     ) -> T:
         sys_prompt = (
             system
@@ -490,7 +559,16 @@ class LLMClient:
             len(sys_prompt),
             len(user),
         )
-        content = await self._request_json(base_url, api_key, model, messages, temperature)
+        content = await self._request_json(
+            base_url,
+            api_key,
+            model,
+            messages,
+            temperature,
+            max_tokens=max_tokens,
+            timeout_override=timeout_override,
+            max_attempts=max_attempts,
+        )
         try:
             validated = schema.model_validate_json(_strip_fence(content))
             if cache_allowed and len(self._response_cache) < 256:
@@ -509,7 +587,14 @@ class LLMClient:
                 },
             ]
             content = await self._request_json(
-                base_url, api_key, model, repair_messages, temperature
+                base_url,
+                api_key,
+                model,
+                repair_messages,
+                temperature,
+                max_tokens=max_tokens,
+                timeout_override=timeout_override,
+                max_attempts=max_attempts,
             )
             try:
                 result = schema.model_validate_json(_strip_fence(content))
@@ -532,23 +617,33 @@ class LLMClient:
         model: str,
         messages: list[dict[str, str]],
         temperature: float,
+        *,
+        max_tokens: int | None = None,
+        timeout_override: float | None = None,
+        max_attempts: int | None = None,
     ) -> str:
         headers = {"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"}
-        body = {
+        body: dict[str, object] = {
             "model": model,
             "messages": messages,
             "temperature": temperature,
             "response_format": {"type": "json_object"},
         }
+        if max_tokens is not None:
+            body["max_tokens"] = max_tokens
         endpoint = f"{base_url}/chat/completions"
         is_local = _is_local_url(base_url)
         request_timeout = (
-            max(
-                float(self.settings.llm_timeout_seconds),
-                float(getattr(self.settings, "llm_local_timeout_s", 180.0) or 180.0),
+            float(timeout_override)
+            if timeout_override is not None
+            else (
+                max(
+                    float(self.settings.llm_timeout_seconds),
+                    float(getattr(self.settings, "llm_local_timeout_s", 180.0) or 180.0),
+                )
+                if is_local
+                else float(self.settings.llm_timeout_seconds)
             )
-            if is_local
-            else float(self.settings.llm_timeout_seconds)
         )
         format_supported = True
 
@@ -637,7 +732,7 @@ class LLMClient:
 
         retrying = AsyncRetrying(
             retry=retry_if_exception_type(_RetryableRequest),
-            stop=stop_after_attempt(2 if is_local else 3),
+            stop=stop_after_attempt(max_attempts or (2 if is_local else 3)),
             wait=_ProviderWait(),
             sleep=self.sleep,
             reraise=True,

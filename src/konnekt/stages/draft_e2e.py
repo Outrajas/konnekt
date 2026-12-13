@@ -123,7 +123,10 @@ def _build_user_prompt(
     locality = ", ".join(profile.get("localities", [])[:3]) or "(unspecified)"
     resume_notes = (profile.get("notes") or "").strip() or _DEFAULT_RESUME_HIGHLIGHTS
 
-    facts_block = "\n".join(f"- {f}" for f in evidence_facts) or "(none)"
+    MAX_PERSON_CONTEXT_CHARS = 1500
+    facts_block = ("\n".join(f"- {f}" for f in evidence_facts) or "(none)")[
+        :MAX_PERSON_CONTEXT_CHARS
+    ]
 
     salary_line = ""
     if job.get("salary_min") is not None:
@@ -148,7 +151,7 @@ COMPANY
 - Name: {company}
 
 JOB
-- Title: {job.get("title", "(unknown)")}
+- Title: {job.get("title") or "(general inquiry)"}
 - Location: {job.get("location") or "(unspecified)"}{salary_line}{tech_line}
 
 MY BACKGROUND & VERIFIED RESUME HIGHLIGHTS
@@ -281,6 +284,8 @@ async def generate_draft_for_person(
 
     facts = _build_evidence_facts(person, job, email_row)
     user = _build_user_prompt(person, job, company, profile, facts)
+    person_name = f"{person.get('first_name', '')} {person.get('last_name', '')}".strip()
+    log.debug("draft prompt tokens~=%d person=%s", len(user) // 4, person_name or "unknown")
     result = await _call_llm(_SYSTEM_PROMPT, user, llm_client=llm_client)
     return _with_signature(result)
 
@@ -525,7 +530,8 @@ async def run_draft_e2e(
     person_job: dict[int, dict] = {}
     for row in rows:
         pid = int(row["person_id"])
-        if pid not in person_job and row["job_id"] is not None:
+        existing_pj = person_job.get(pid)
+        if existing_pj is None or (existing_pj.get("job_id") is None and row["job_id"] is not None):
             person_job[pid] = dict(row)
         email = row["email"]
         if not email:

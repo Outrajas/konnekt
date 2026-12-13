@@ -111,3 +111,12 @@ failure, not a model failure. Pre-warm the model on client init (one-token
   path.
 - Local model is not installed -> fail loudly at `konnekt doctor` time, not
   mid-run.
+
+### Drafting budget & model size (locked 2026-12-13)
+1. **Drafting uses the smallest local Qwen model that produces acceptable quality if
+   the primary draft model times out (`llm_draft_timeout_s = 120`, fallback
+   `llm_draft_fallback_model = qwen3.5:4b` at `llm_draft_retry_timeout_s = 90`).**
+   Waiting 420s+ per person breaks the feedback loop; falling back to `qwen3.5:4b`
+   keeps drafts completing reliably within budget.
+2. **`llm_draft_max_tokens = 600` is a hard cap.** Draft prompts are emails, not
+   essays, and person context is truncated at `MAX_PERSON_CONTEXT_CHARS = 1500`.
