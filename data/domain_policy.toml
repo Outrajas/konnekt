@@ -1,5 +1,5 @@
 # Per-domain budgets in seconds. Tier 3 (headed browser) is reachable but only
-# actually runs when LEADFORGE_BROWSER_ENABLED=true; leaving it false keeps the
+# actually runs when KONNEKT_BROWSER_ENABLED=true; leaving it false keeps the
 # baseline behaviour (Tier 1/2 only) with no code change.
 ["default"]
 min_delay_s = 3.0

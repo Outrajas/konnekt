@@ -1,0 +1,26 @@
+# Representative public domains for scripts/benchmark_tiers.py
+# Copy to data/input/benchmark_domains.txt and customize for your target companies.
+
+# Public ATS / fast static sites
+boards.greenhouse.io
+jobs.lever.co
+jobs.ashbyhq.com
+stripe.com
+linear.app
+
+# Tech / company career & team pages
+vercel.com
+huggingface.co
+modal.com
+supabase.com
+posthog.com
+raycast.com
+mistral.ai
+
+# JS-heavy / stricter anti-bot (tests Tier 2/3 escalation)
+notion.so
+figma.com
+replit.com
+scale.com
+anthropic.com
+databricks.com

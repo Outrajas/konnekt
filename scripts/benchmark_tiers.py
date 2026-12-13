@@ -95,14 +95,24 @@ async def benchmark(
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--domains", type=Path, default=Path("data/input/benchmark_domains.txt"))
+    default_domains = Path("data/input/benchmark_domains.txt")
+    template_domains = Path("data/input/benchmark_domains.template.txt")
+    parser.add_argument("--domains", type=Path, default=default_domains)
     parser.add_argument("--dry-run", action="store_true", help="print the plan without requests")
     parser.add_argument("--path", choices=("team", "about"), default="team")
     args = parser.parse_args()
-    if not args.domains.is_file():
-        parser.error(f"domain file not found: {args.domains}")
+    domains_path = args.domains
+    if not domains_path.is_file():
+        if domains_path == default_domains and template_domains.is_file():
+            Console().print(
+                f"[yellow]Using template domains file {template_domains} "
+                f"(copy to {default_domains} to customize)[/]"
+            )
+            domains_path = template_domains
+        else:
+            parser.error(f"domain file not found: {domains_path}")
     settings = Settings()
-    domains = read_domains(args.domains)
+    domains = read_domains(domains_path)
     rows = asyncio.run(
         benchmark(domains, settings=settings, dry_run=args.dry_run, page_path=args.path)
     )

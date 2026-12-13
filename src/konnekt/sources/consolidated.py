@@ -23,15 +23,50 @@ from konnekt.seniority import infer_seniority
 from konnekt.stages.matching import match_job
 from konnekt.stages.people_e2e import load_domain_overrides
 
-DEFAULT_NEOPAT_CSV = Path(
-    "chat_session_archive_2026-11-20/02_neopat_exports/neopat_internships_offer_11lpa.csv"
+_REL_NEOPAT_CSV = Path("02_neopat_exports/neopat_internships_offer_11lpa.csv")
+_REL_RESEARCH_ROLES_CSV = Path("01_job_search_research/roles.csv")
+_REL_PITCH_INPUTS_JSON = Path(
+    "03_generated_outputs/outreach-pitches-2026-11-20/pitch_inputs.json"
 )
-DEFAULT_RESEARCH_ROLES_CSV = Path(
-    "chat_session_archive_2026-11-20/01_job_search_research/roles.csv"
-)
-DEFAULT_PITCH_INPUTS_JSON = Path(
-    "chat_session_archive_2026-11-20/03_generated_outputs/outreach-pitches-2026-11-20/pitch_inputs.json"
-)
+DEFAULT_NEOPAT_CSV = Path("chat_session_archive_2026-11-20") / _REL_NEOPAT_CSV
+DEFAULT_RESEARCH_ROLES_CSV = Path("chat_session_archive_2026-11-20") / _REL_RESEARCH_ROLES_CSV
+DEFAULT_PITCH_INPUTS_JSON = Path("chat_session_archive_2026-11-20") / _REL_PITCH_INPUTS_JSON
+
+
+class ConsolidatedArchiveMissing(FileNotFoundError):
+    """Raised when the consolidated archive files are neither configured nor present."""
+
+
+def resolve_archive_file(
+    explicit_path: Path | None,
+    *,
+    rel_path: Path,
+    default_path: Path,
+    settings=None,
+) -> Path:
+    """Resolve a consolidated archive input from explicit flag, settings, or default archive."""
+    if explicit_path is not None:
+        if explicit_path.is_file():
+            return explicit_path
+        raise ConsolidatedArchiveMissing(f"Consolidated file not found: {explicit_path}")
+
+    archive_dir = getattr(settings, "consolidated_archive_dir", None)
+    if archive_dir is not None:
+        candidate = Path(archive_dir) / rel_path
+        if candidate.is_file():
+            return candidate
+        raise ConsolidatedArchiveMissing(
+            f"Archive file not found under KONNEKT_CONSOLIDATED_ARCHIVE_DIR ({archive_dir}): "
+            f"{rel_path}"
+        )
+
+    if default_path.is_file():
+        return default_path
+
+    raise ConsolidatedArchiveMissing(
+        "Consolidated archive not found. Set KONNEKT_CONSOLIDATED_ARCHIVE_DIR to your "
+        "chat_session_archive_* directory, or pass --neopat / --roles."
+    )
 
 _BANGALORE_RE = re.compile(r"\b(bangalore|bengaluru|blr)\b", re.IGNORECASE)
 _JAN_START_RE = re.compile(
@@ -156,19 +191,24 @@ def _resolve_domain(company: str, url: str, lookup: dict[str, str], suffix: str)
 
 
 def load_neopat_jobs(
-    csv_path: Path = DEFAULT_NEOPAT_CSV,
+    csv_path: Path | None = None,
     *,
     bangalore_only: bool = True,
     include_ineligible: bool = False,
     profile=None,
     companies_csv: Path | None = None,
+    settings=None,
 ) -> list[Job]:
     """Load consolidated NeoPAT internship export rows into Job records."""
-    if not csv_path.is_file():
-        return []
+    resolved = resolve_archive_file(
+        csv_path,
+        rel_path=_REL_NEOPAT_CSV,
+        default_path=DEFAULT_NEOPAT_CSV,
+        settings=settings,
+    )
     lookup = _company_domain_lookup(companies_csv)
     jobs: list[Job] = []
-    with csv_path.open("r", encoding="utf-8", errors="replace", newline="") as fh:
+    with resolved.open("r", encoding="utf-8", errors="replace", newline="") as fh:
         for idx, row in enumerate(csv.DictReader(fh), 1):
             company = (row.get("Company") or "").strip()
             profiles_raw = (row.get("Profiles") or "").strip()
@@ -215,18 +255,23 @@ def load_neopat_jobs(
 
 
 def load_research_roles(
-    csv_path: Path = DEFAULT_RESEARCH_ROLES_CSV,
+    csv_path: Path | None = None,
     *,
     bangalore_only: bool = True,
     profile=None,
     companies_csv: Path | None = None,
+    settings=None,
 ) -> list[Job]:
     """Load consolidated researched India roles CSV into Job records."""
-    if not csv_path.is_file():
-        return []
+    resolved = resolve_archive_file(
+        csv_path,
+        rel_path=_REL_RESEARCH_ROLES_CSV,
+        default_path=DEFAULT_RESEARCH_ROLES_CSV,
+        settings=settings,
+    )
     lookup = _company_domain_lookup(companies_csv)
     jobs: list[Job] = []
-    with csv_path.open("r", encoding="utf-8", errors="replace", newline="") as fh:
+    with resolved.open("r", encoding="utf-8", errors="replace", newline="") as fh:
         for idx, row in enumerate(csv.DictReader(fh), 1):
             company = (row.get("company") or "").strip()
             title = (row.get("role") or "").strip()
@@ -438,15 +483,20 @@ def filter_high_value_leads(
 
 
 def load_outreach_ready_leads(
-    json_path: Path = DEFAULT_PITCH_INPUTS_JSON,
+    json_path: Path | None = None,
     *,
     bangalore_only: bool = False,
     exclude_services: bool = False,
+    settings=None,
 ) -> list[OutreachReadyLead]:
     """Load curated already-collected jobs that already have verified emails."""
-    if not json_path.is_file():
-        return []
-    raw_items = json.loads(json_path.read_text(encoding="utf-8"))
+    resolved = resolve_archive_file(
+        json_path,
+        rel_path=_REL_PITCH_INPUTS_JSON,
+        default_path=DEFAULT_PITCH_INPUTS_JSON,
+        settings=settings,
+    )
+    raw_items = json.loads(resolved.read_text(encoding="utf-8"))
     used_slugs: set[tuple[str, str]] = set()
     leads: list[OutreachReadyLead] = []
 
@@ -552,7 +602,7 @@ def load_outreach_ready_leads(
 
 def import_outreach_ready_leads(
     settings,
-    json_path: Path = DEFAULT_PITCH_INPUTS_JSON,
+    json_path: Path | None = None,
     *,
     profile_id: str = "ai_ml",
     bangalore_only: bool = False,
@@ -563,7 +613,10 @@ def import_outreach_ready_leads(
     from konnekt.stages.draft_e2e import _DEFAULT_RESUME_HIGHLIGHTS
 
     leads = load_outreach_ready_leads(
-        json_path, bangalore_only=bangalore_only, exclude_services=exclude_services
+        json_path,
+        bangalore_only=bangalore_only,
+        exclude_services=exclude_services,
+        settings=settings,
     )
     now = clock.utcnow_iso()
     conn = connect(settings.db_path)

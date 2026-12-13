@@ -48,8 +48,9 @@ For optional live people search, configure `KONNEKT_SEARXNG_BASE_URL` to use
 local SearxNG; otherwise the logged-out DuckDuckGo adapter parses search
 snippets through the policy router. Search result URLs are never fetched.
 
-The tier benchmark requires an operator-owned `data/input/benchmark_domains.txt`.
-Inspect its request plan first with:
+The tier benchmark uses `data/input/benchmark_domains.txt` (falling back to
+`data/input/benchmark_domains.template.txt` with a notice if absent; copy with
+`Copy-Item data/input/benchmark_domains.template.txt data/input/benchmark_domains.txt`):
 
 ```powershell
 python scripts/benchmark_tiers.py --domains data/input/benchmark_domains.txt --dry-run

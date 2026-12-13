@@ -87,6 +87,11 @@ def doctor(
         "--require-browser",
         help="Fail unless a configured browser engine is importable.",
     ),
+    strict: bool = typer.Option(
+        False,
+        "--strict",
+        help="Exit non-zero when required operator inputs (companies.csv) are missing.",
+    ),
 ) -> None:
     """Check Python, dependencies, and local configuration."""
     console.print(f"[bold]Python:[/] {sys.version.split()[0]}")
@@ -283,7 +288,77 @@ def doctor(
     console.print(
         f"[bold]Local Ollama:[/] {settings.llm_local_base_url or '(not set)'} ({ollama_state})"
     )
+
+    companies_csv = settings.input_dir / "companies.csv"
+    company_rows = 0
+    if companies_csv.is_file():
+        lines = [
+            ln.strip()
+            for ln in companies_csv.read_text(encoding="utf-8", errors="replace").splitlines()
+            if ln.strip()
+        ]
+        company_rows = max(0, len(lines) - 1)
+    companies_ok = companies_csv.is_file() and company_rows >= 1
+
+    resumes = sorted(settings.input_dir.glob("*.pdf")) if settings.input_dir.is_dir() else []
+    profile_json = settings.data_dir / "profile.json"
+    bench_file = settings.input_dir / "benchmark_domains.txt"
+    obscura_bin = settings.obscura_path or Path("bin/obscura/obscura.exe")
+
+    preflight = Table(title="Pre-flight Checks", show_header=True)
+    preflight.add_column("Check", style="cyan")
+    preflight.add_column("Status", justify="center")
+    preflight.add_column("Detail")
+    preflight.add_row(
+        "companies.csv",
+        "[green]OK[/]" if companies_ok else "[red]MISSING[/]",
+        f"{companies_csv} ({company_rows} rows)"
+        if companies_ok
+        else f"{companies_csv} missing or empty (run 'konnekt setup')",
+    )
+    preflight.add_row(
+        "Resume / profile",
+        "[green]OK[/]" if (resumes or profile_json.is_file()) else "[yellow]WARN[/]",
+        f"{len(resumes)} PDF(s), profile.json={'yes' if profile_json.is_file() else 'no'}",
+    )
+    preflight.add_row(
+        "Proxy pool",
+        "[green]OK[/]" if (proxy_pool_count > 0 or raw_proxy) else "[yellow]WARN[/]",
+        f"{proxy_pool_count} entries in {settings.proxy_file}"
+        if (proxy_pool_count > 0 or raw_proxy)
+        else "proxies.txt empty; Tier 1/2 will run direct",
+    )
+    preflight.add_row(
+        "Benchmark domains",
+        "[green]OK[/]" if bench_file.is_file() else "[yellow]WARN[/]",
+        str(bench_file)
+        if bench_file.is_file()
+        else "absent (benchmark_tiers.py falls back to benchmark_domains.template.txt)",
+    )
+    preflight.add_row(
+        "Obscura binary",
+        "[green]OK[/]" if obscura_bin.is_file() else "[yellow]WARN[/]",
+        str(obscura_bin) if obscura_bin.is_file() else f"not found ({obscura_bin})",
+    )
+    preflight.add_row(
+        "SearXNG",
+        "[green]OK[/]" if "reachable" in searxng_state else "[yellow]WARN[/]",
+        searxng_state,
+    )
+    preflight.add_row(
+        "Local Ollama",
+        "[green]OK[/]" if "reachable" in ollama_state else "[yellow]WARN[/]",
+        ollama_state,
+    )
+    preflight.add_row(
+        "Denylist",
+        "[green]OK[/]" if denylist_count > 0 else "[yellow]WARN[/]",
+        f"{denylist_count} hosts" if denylist_count > 0 else "0 hosts (empty denylist)",
+    )
+    console.print(preflight)
     console.print()
+    if strict and not companies_ok:
+        raise typer.Exit(code=2)
 
 
 @app.command("setup")
@@ -492,8 +567,7 @@ def import_consolidated_command(
     """Import NeoPAT consolidated internships and researched roles for Bangalore Jan-start."""
     from konnekt.job_persist import persist_jobs
     from konnekt.sources.consolidated import (
-        DEFAULT_NEOPAT_CSV,
-        DEFAULT_RESEARCH_ROLES_CSV,
+        ConsolidatedArchiveMissing,
         filter_bangalore_january,
         load_neopat_jobs,
         load_research_roles,
@@ -502,20 +576,26 @@ def import_consolidated_command(
     op_profile = _load_profile_for_discover(profile)
     op_profile = _apply_bangalore_to_profile(op_profile, bangalore=bangalore)
 
-    loaded = load_neopat_jobs(
-        neopat_csv or DEFAULT_NEOPAT_CSV,
-        bangalore_only=bangalore,
-        include_ineligible=include_ineligible,
-        profile=op_profile,
-    )
-    if include_roles:
-        loaded.extend(
-            load_research_roles(
-                roles_csv or DEFAULT_RESEARCH_ROLES_CSV,
-                bangalore_only=bangalore,
-                profile=op_profile,
-            )
+    try:
+        loaded = load_neopat_jobs(
+            neopat_csv,
+            bangalore_only=bangalore,
+            include_ineligible=include_ineligible,
+            profile=op_profile,
+            settings=settings,
         )
+        if include_roles:
+            loaded.extend(
+                load_research_roles(
+                    roles_csv,
+                    bangalore_only=bangalore,
+                    profile=op_profile,
+                    settings=settings,
+                )
+            )
+    except ConsolidatedArchiveMissing as exc:
+        console.print(f"[red]error:[/] {exc}")
+        raise typer.Exit(code=2) from exc
     filtered = filter_bangalore_january(
         loaded,
         bangalore_only=bangalore,
@@ -640,13 +720,24 @@ def run_all_command(
 
     if include_consolidated and not dry_run:
         from konnekt.sources.consolidated import (
+            ConsolidatedArchiveMissing,
             filter_bangalore_january,
             load_neopat_jobs,
             load_research_roles,
         )
 
-        cons_jobs = load_neopat_jobs(bangalore_only=bangalore, profile=op_profile)
-        cons_jobs.extend(load_research_roles(bangalore_only=bangalore, profile=op_profile))
+        try:
+            cons_jobs = load_neopat_jobs(
+                bangalore_only=bangalore, profile=op_profile, settings=settings
+            )
+            cons_jobs.extend(
+                load_research_roles(
+                    bangalore_only=bangalore, profile=op_profile, settings=settings
+                )
+            )
+        except ConsolidatedArchiveMissing as exc:
+            console.print(f"[red]error:[/] {exc}")
+            raise typer.Exit(code=2) from exc
         if bangalore or jan_start:
             cons_jobs = filter_bangalore_january(cons_jobs, bangalore_only=bangalore)
         if cons_jobs:
@@ -3875,14 +3966,21 @@ def import_outreach_ready_command(
     ),
 ) -> None:
     """Import already-collected email targets from outreach archive into konnekt.db."""
-    from konnekt.sources.consolidated import import_outreach_ready_leads
-
-    stats = import_outreach_ready_leads(
-        settings,
-        profile_id=profile,
-        bangalore_only=bangalore_only,
-        exclude_services=exclude_services,
+    from konnekt.sources.consolidated import (
+        ConsolidatedArchiveMissing,
+        import_outreach_ready_leads,
     )
+
+    try:
+        stats = import_outreach_ready_leads(
+            settings,
+            profile_id=profile,
+            bangalore_only=bangalore_only,
+            exclude_services=exclude_services,
+        )
+    except ConsolidatedArchiveMissing as exc:
+        console.print(f"[red]error:[/] {exc}")
+        raise typer.Exit(code=2) from exc
     console.print(
         f"[bold green]Imported[/] {stats['total_loaded']} targets "
         f"(Bengaluru={stats['bangalore_leads']}, strict_BLR={stats['strict_bangalore_leads']}, "

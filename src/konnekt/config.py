@@ -214,6 +214,7 @@ class Settings(BaseSettings):
     searxng_base_url: str | None = None
 
     retention_days: int = 30
+    consolidated_archive_dir: Path | None = None
 
     @classmethod
     def settings_customise_sources(

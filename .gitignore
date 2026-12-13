@@ -20,6 +20,7 @@ dist/
 # Pipeline data
 data/input/*
 !data/input/.gitkeep
+!data/input/benchmark_domains.template.txt
 data/profile.json
 data/output/*
 data/cache/*
