@@ -15,6 +15,10 @@ from konnekt.models import PersonCandidate, SearchHit
 from konnekt.web.fetcher import Fetcher
 
 
+class SearchExhausted(RuntimeError):
+    """Raised when consecutive search queries fail across all configured providers."""
+
+
 class SearchProvider(Protocol):
     async def search(self, query: str) -> list[SearchHit]: ...
 
@@ -394,20 +398,31 @@ class CompositeSearchProvider:
         providers: list[tuple[str, SearchProvider]],
         *,
         shared_disabled: set[str] | None = None,
+        max_consecutive_failures: int = 3,
     ) -> None:
         self.providers = providers
         self._disabled: set[str] = shared_disabled if shared_disabled is not None else set()
+        self._max_failures = max(1, max_consecutive_failures)
+        self._consecutive_failures = 0
+        self._last_provider = ""
 
     async def search(self, query: str) -> list[SearchHit]:
+        if self._consecutive_failures >= self._max_failures:
+            raise SearchExhausted(
+                f"search aborted after {self._max_failures} consecutive failures "
+                f"(last provider: {self._last_provider or 'unknown'})"
+            )
         last_exc: Exception | None = None
         any_succeeded = False
         for name, provider in self.providers:
             if name in self._disabled:
                 continue
+            self._last_provider = name
             try:
                 telemetry.emit("SEARCH", f"[{name}] {query}")
                 hits = await provider.search(query)
                 any_succeeded = True
+                self._consecutive_failures = 0
                 if hits:
                     telemetry.emit("HIT", f"[{name}] returned {len(hits)} hits")
                     return hits
@@ -433,6 +448,12 @@ class CompositeSearchProvider:
                     telemetry.emit("WARN", f"[{name}] failed ({err_name}); falling back")
                 continue
         if not any_succeeded and last_exc is not None:
+            self._consecutive_failures += 1
+            if self._consecutive_failures >= self._max_failures:
+                raise SearchExhausted(
+                    f"search aborted after {self._max_failures} consecutive failures "
+                    f"(last provider: {self._last_provider or 'unknown'})"
+                ) from last_exc
             raise last_exc
         return []
 

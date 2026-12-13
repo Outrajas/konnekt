@@ -46,3 +46,31 @@ def test_parser_names_the_bot_check_explicitly() -> None:
     markup = "<html><body><h1>Anomaly detected</h1><p>unusual traffic</p></body></html>"
     with pytest.raises(ValueError, match="bot-check"):
         parse_duckduckgo_results(markup)
+
+
+def test_composite_search_aborts_after_consecutive_failures() -> None:
+    import asyncio
+
+    from konnekt.sources.search import CompositeSearchProvider, SearchExhausted
+
+    calls = 0
+
+    class FailingProvider:
+        async def search(self, query: str):
+            nonlocal calls
+            calls += 1
+            raise TimeoutError("timed out")
+
+    composite = CompositeSearchProvider(
+        [("p1", FailingProvider())],
+        max_consecutive_failures=3,
+    )
+    for _ in range(2):
+        with pytest.raises(TimeoutError):
+            asyncio.run(composite.search("q"))
+    with pytest.raises(SearchExhausted, match="3 consecutive failures"):
+        asyncio.run(composite.search("q"))
+    calls_at_trip = calls
+    with pytest.raises(SearchExhausted):
+        asyncio.run(composite.search("q"))
+    assert calls == calls_at_trip  # tripped circuit stops invoking provider

@@ -80,6 +80,25 @@ def version() -> None:
     console.print(f"konnekt [bold cyan]{__version__}[/]")
 
 
+def _tcp_probe(endpoint: str | None, default_port: int) -> str:
+    """Return a short reachability status string for an HTTP(S) endpoint."""
+    if not endpoint:
+        return "not configured"
+    import socket
+    from urllib.parse import urlsplit
+
+    parsed = urlsplit(endpoint)
+    host = parsed.hostname
+    if not host:
+        return "invalid URL"
+    port = parsed.port or default_port
+    try:
+        with socket.create_connection((host, port), timeout=0.8):
+            return f"reachable ({host}:{port})"
+    except OSError:
+        return f"offline ({host}:{port})"
+
+
 @app.command()
 def doctor(
     require_browser: bool = typer.Option(
@@ -260,23 +279,6 @@ def doctor(
         f"[bold]Wayback fallback:[/] {'enabled' if wayback_rule.enabled else 'disabled'} "
         f"(cap {wayback_rule.daily_cap}/day)"
     )
-
-    def _tcp_probe(endpoint: str | None, default_port: int) -> str:
-        if not endpoint:
-            return "not configured"
-        import socket
-        from urllib.parse import urlsplit
-
-        parsed = urlsplit(endpoint)
-        host = parsed.hostname
-        if not host:
-            return "invalid URL"
-        port = parsed.port or default_port
-        try:
-            with socket.create_connection((host, port), timeout=0.8):
-                return f"reachable ({host}:{port})"
-        except OSError:
-            return f"offline ({host}:{port})"
 
     searxng_state = _tcp_probe(settings.searxng_base_url, 80)
     console.print(
@@ -724,6 +726,14 @@ def run_all_command(
     missing = missing_inputs(settings)
     for item in missing:
         console.print(f"[yellow]missing:[/] {item}")
+
+    if not dry_run and (research or search):
+        sx_state = _tcp_probe(settings.searxng_base_url, 80)
+        if not sx_state.startswith("reachable"):
+            console.print(
+                f"[yellow]search warning:[/] SearXNG {sx_state}; "
+                "falling back to DDG/ddgs/Bing"
+            )
 
     op_profile = _apply_bangalore_to_profile(
         _load_profile_for_discover(profile), bangalore=bangalore

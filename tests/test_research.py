@@ -124,3 +124,32 @@ def test_research_dry_run_does_not_network_or_write(tmp_path):
 
     assert result.stop_reason == "dry_run"
     assert not db.exists()
+
+
+def test_research_aborts_on_search_exhausted(tmp_path, monkeypatch):
+    import konnekt.stages.research as research
+    from konnekt.sources.search import SearchExhausted
+
+    db = tmp_path / "cache" / "konnekt.db"
+    settings = type("Settings", (), {"db_path": db, "searxng_base_url": None})()
+    conn = connect(db)
+    init_schema(conn)
+    conn.close()
+
+    class BrokenSearch:
+        async def search(self, query: str):
+            raise SearchExhausted("search aborted after 3 consecutive failures")
+
+    monkeypatch.setattr(research, "_provider", lambda settings, fetcher: ("wf", BrokenSearch()))
+    result = asyncio.run(
+        research_company(
+            settings,
+            "Acme",
+            "acme.test",
+            fetcher=FakeFetcher(),
+            llm_client=False,
+            budget=ResearchBudget(max_queries=5, max_hits=5, max_fetches=1),
+        )
+    )
+    assert result.stop_reason.startswith("search_unreachable")
+    assert result.queries_used == 1

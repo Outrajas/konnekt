@@ -18,7 +18,7 @@ from urllib.parse import urlparse
 
 from pydantic import BaseModel, Field
 
-from konnekt import clock
+from konnekt import clock, telemetry
 from konnekt.config import Settings
 from konnekt.db import connect, init_schema
 from konnekt.job_intel import extract_salary
@@ -26,6 +26,7 @@ from konnekt.models import PersonCandidate
 from konnekt.sources.domains import is_synthetic_domain
 from konnekt.sources.people import _is_probable_name, extract_people
 from konnekt.sources.search import (
+    SearchExhausted,
     build_search_provider,
     parse_person_snippet,
 )
@@ -283,6 +284,7 @@ async def research_company(
             "job_context",
             payload={"jobs": result.jobs[:20]},
         )
+    conn.commit()
 
     async def llm_queries(context: str) -> list[str]:
         if llm_client is False or result.llm_tokens >= budget.max_llm_tokens:
@@ -335,12 +337,29 @@ async def research_company(
                 )
             sequence += 1
             _event(conn, run_id, sequence, "query", provider=provider_name, query=query)
+            conn.commit()
             try:
                 hits = await provider.search(query)
+            except SearchExhausted as exc:
+                sequence += 1
+                _event(
+                    conn,
+                    run_id,
+                    sequence,
+                    "search_aborted",
+                    provider=provider_name,
+                    query=query,
+                    payload={"error": str(exc)},
+                )
+                conn.commit()
+                telemetry.emit("WARN", f"search unreachable — skipping research search ({exc})")
+                result.stop_reason = "search_unreachable"
+                break
             except Exception as exc:
                 _event(conn, run_id, sequence + 1, "search_error", provider=provider_name,
                        query=query, payload={"error": f"{type(exc).__name__}: {exc}"})
                 sequence += 1
+                conn.commit()
                 continue
             for rank, hit in enumerate(hits, 1):
                 if result.hits_seen >= budget.max_hits:
@@ -436,12 +455,14 @@ async def research_company(
                 if parsed_url.scheme not in {"http", "https"} or not parsed_url.hostname:
                     continue
                 seen_urls.add(hit.url)
+                conn.commit()
                 try:
                     page = await fetcher.fetch(hit.url, purpose="person")
                 except Exception as exc:
                     sequence += 1
                     _event(conn, run_id, sequence, "fetch_error", url=hit.url,
                            parent_url=query, payload={"error": f"{type(exc).__name__}: {exc}"})
+                    conn.commit()
                     continue
                 result.pages_fetched += 1
                 if progress:
@@ -598,6 +619,7 @@ async def research_company(
                             },
                         )
             if people_by_name:
+                conn.commit()
                 context = "\n".join(
                     f"{h.title} | {h.snippet}" for h in hits[:10]
                 )
@@ -614,6 +636,7 @@ async def research_company(
                 else "no_more_queries"
             )
         # Wide-web agentic crawl: run when no people found OR no email clues found yet
+        conn.commit()
         if (not people_by_name or not any(person_emails.values())) and not dry_run:
             from konnekt.site_ledger import lookup_site_intel
             from konnekt.sources.people_agent import find_people_agentic
@@ -669,6 +692,7 @@ async def research_company(
                             )
                 except Exception as exc:
                     result.stop_reason += f"; agentic_error={type(exc).__name__}"
+                conn.commit()
             if agentic_found:
                 result.stop_reason += f"; agentic_found={agentic_found}"
 
