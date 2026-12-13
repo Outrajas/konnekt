@@ -6,9 +6,9 @@ from httpx import Response
 from pydantic import BaseModel, SecretStr
 from typer.testing import CliRunner
 
-from leadforge.cli import app
-from leadforge.config import Settings
-from leadforge.llm.client import LLMClient, LLMNotConfigured, LLMOutputError, TokenBucket
+from konnekt.cli import app
+from konnekt.config import Settings
+from konnekt.llm.client import LLMClient, LLMNotConfigured, LLMOutputError, TokenBucket
 
 
 class Ping(BaseModel):
@@ -161,7 +161,7 @@ async def test_not_configured_fails_without_http_request(tmp_path) -> None:
 
 
 def test_llm_ping_handles_missing_configuration(monkeypatch) -> None:
-    import leadforge.cli as cli
+    import konnekt.cli as cli
 
     async def missing_configuration(*args, **kwargs):
         raise LLMNotConfigured("not configured")

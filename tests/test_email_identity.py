@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from leadforge import email_identity
-from leadforge.config import Settings
-from leadforge.email_identity import _guidance, check_domain, sending_address, signature
+from konnekt import email_identity
+from konnekt.config import Settings
+from konnekt.email_identity import _guidance, check_domain, sending_address, signature
 
 
 def test_signature_is_empty_without_identity() -> None:

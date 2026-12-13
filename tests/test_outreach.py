@@ -3,10 +3,10 @@ from datetime import date
 
 from typer.testing import CliRunner
 
-from leadforge import cli
-from leadforge.config import Settings
-from leadforge.db import connect, init_schema
-from leadforge.outreach import daily_cap, is_suppressed_or_contacted
+from konnekt import cli
+from konnekt.config import Settings
+from konnekt.db import connect, init_schema
+from konnekt.outreach import daily_cap, is_suppressed_or_contacted
 
 
 def _seed_candidate(settings: Settings, *, email: str = "jane@example.invalid") -> int:
@@ -126,12 +126,12 @@ def test_backup_and_typed_reset_recreate_empty_schema(tmp_path, monkeypatch) -> 
         _env_file=None,
         data_dir=tmp_path / "data",
         cache_dir=tmp_path / "data" / "cache",
-        db_path=tmp_path / "data" / "cache" / "leadforge.db",
+        db_path=tmp_path / "data" / "cache" / "konnekt.db",
     )
     person_id = _seed_candidate(settings)
     monkeypatch.setattr(cli, "settings", settings)
     result = CliRunner().invoke(
-        cli.app, ["reset-db", "--confirm"], input="RESET LEADFORGE DATABASE\n"
+        cli.app, ["reset-db", "--confirm"], input="RESET KONNEKT DATABASE\n"
     )
     assert result.exit_code == 0, result.output
     backups = list((settings.data_dir / "backups").glob("*.db"))

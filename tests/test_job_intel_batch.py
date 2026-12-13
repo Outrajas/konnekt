@@ -5,7 +5,7 @@ import asyncio
 
 import pytest
 
-from leadforge.stages.job_intel_llm import (
+from konnekt.stages.job_intel_llm import (
     BatchItem,
     BatchResponse,
     classify_batch,

@@ -5,14 +5,14 @@ import dns.exception
 import pytest
 from aiosmtpd.controller import Controller
 
-from leadforge.config import Settings
-from leadforge.models import (
+from konnekt.config import Settings
+from konnekt.models import (
     Contact,
     EmailCandidate,
     VerificationMethod,
     VerificationVerdict,
 )
-from leadforge.tools.smtp_verify import (
+from konnekt.tools.smtp_verify import (
     Port25Status,
     Probe,
     Unreachable,
@@ -143,7 +143,7 @@ async def test_resolve_mx_propagates_nameserver_and_timeout_errors(monkeypatch) 
             return await fail(*args, **kwargs)
 
     monkeypatch.setattr(
-        "leadforge.tools.smtp_verify.dns.asyncresolver.Resolver", lambda **kwargs: FakeResolver()
+        "konnekt.tools.smtp_verify.dns.asyncresolver.Resolver", lambda **kwargs: FakeResolver()
     )
     with pytest.raises(dns.resolver.NoNameservers):
         await resolve_mx("example.test")
@@ -156,7 +156,7 @@ async def test_resolve_mx_propagates_nameserver_and_timeout_errors(monkeypatch) 
             return await timeout(*args, **kwargs)
 
     monkeypatch.setattr(
-        "leadforge.tools.smtp_verify.dns.asyncresolver.Resolver", lambda **kwargs: TimeoutResolver()
+        "konnekt.tools.smtp_verify.dns.asyncresolver.Resolver", lambda **kwargs: TimeoutResolver()
     )
     with pytest.raises(dns.exception.Timeout):
         await resolve_mx("example.test")
@@ -172,7 +172,7 @@ async def test_resolve_mx_nxdomain_and_null_mx_are_negative_answers(monkeypatch)
             return await nxdomain(*args, **kwargs)
 
     monkeypatch.setattr(
-        "leadforge.tools.smtp_verify.dns.asyncresolver.Resolver", lambda **kwargs: NXResolver()
+        "konnekt.tools.smtp_verify.dns.asyncresolver.Resolver", lambda **kwargs: NXResolver()
     )
     assert await resolve_mx("missing.example") == []
 
@@ -188,7 +188,7 @@ async def test_resolve_mx_nxdomain_and_null_mx_are_negative_answers(monkeypatch)
             return await null_mx(*args, **kwargs)
 
     monkeypatch.setattr(
-        "leadforge.tools.smtp_verify.dns.asyncresolver.Resolver", lambda **kwargs: NullResolver()
+        "konnekt.tools.smtp_verify.dns.asyncresolver.Resolver", lambda **kwargs: NullResolver()
     )
     assert await resolve_mx("nomail.example") == []
 
@@ -207,7 +207,7 @@ async def test_resolve_mx_uses_explicit_nameservers(monkeypatch) -> None:
 
     resolver = AnswerResolver()
     monkeypatch.setattr(
-        "leadforge.tools.smtp_verify.dns.asyncresolver.Resolver", lambda **kwargs: resolver
+        "konnekt.tools.smtp_verify.dns.asyncresolver.Resolver", lambda **kwargs: resolver
     )
     assert await resolve_mx("example.test", nameservers=["1.1.1.1"]) == ["mx.example.test"]
     assert resolver.nameservers == ["1.1.1.1"]
@@ -342,7 +342,7 @@ async def test_concurrency_is_limited_per_domain() -> None:
 
 @pytest.mark.asyncio
 async def test_missing_mail_from_is_a_clear_configuration_error() -> None:
-    with pytest.raises(RuntimeError, match="LEADFORGE_SMTP_MAIL_FROM"):
+    with pytest.raises(RuntimeError, match="KONNEKT_SMTP_MAIL_FROM"):
         await verify_candidates(
             make_contact(),
             [make_candidate("jane@example.test")],

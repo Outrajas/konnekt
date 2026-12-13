@@ -5,17 +5,17 @@ import pytest
 import respx
 from httpx import Response
 
-from leadforge.config import Settings
-from leadforge.db import connect, init_schema
-from leadforge.web import FetchResult
-from leadforge.web.budget import Budget
-from leadforge.web.cache import PageCache, normalize_url
-from leadforge.web.denylist import check_host
-from leadforge.web.detect import classify_response
-from leadforge.web.errors import BudgetExhausted, DeniedHost, DomainPaused
-from leadforge.web.policy import DomainPolicy, DomainRule
-from leadforge.web.robots import RobotsChecker
-from leadforge.web.tiers.obscura import build_argv
+from konnekt.config import Settings
+from konnekt.db import connect, init_schema
+from konnekt.web import FetchResult
+from konnekt.web.budget import Budget
+from konnekt.web.cache import PageCache, normalize_url
+from konnekt.web.denylist import check_host
+from konnekt.web.detect import classify_response
+from konnekt.web.errors import BudgetExhausted, DeniedHost, DomainPaused
+from konnekt.web.policy import DomainPolicy, DomainRule
+from konnekt.web.robots import RobotsChecker
+from konnekt.web.tiers.obscura import build_argv
 
 
 def test_policy_exact_subdomain_fallback_and_bad_file(tmp_path) -> None:
@@ -140,11 +140,11 @@ async def test_budget_spacing_and_independent_host_locks(tmp_path) -> None:
 
 
 def test_default_policy_keeps_tier_three_off_and_platforms_require_opt_in() -> None:
-    from leadforge.config import settings
+    from konnekt.config import settings
 
     policy = DomainPolicy.load(settings.domain_policy_path)
     # The default rule may *reach* Tier 3, but the process switch
-    # (LEADFORGE_BROWSER_ENABLED) defaults to off, so nothing launches a browser
+    # (KONNEKT_BROWSER_ENABLED) defaults to off, so nothing launches a browser
     # unless the operator asks for it.
     assert policy.default.max_tier == 3
     assert policy.default.allow_browser is True
@@ -155,7 +155,7 @@ def test_default_policy_keeps_tier_three_off_and_platforms_require_opt_in() -> N
         rule = policy.resolve(platform)
         # The browser tier is allowed for the big platforms, but only because
         # the operator opted in per domain; challenge solving stays off and
-        # the process-level switch (LEADFORGE_BROWSER_ENABLED) is still needed.
+        # the process-level switch (KONNEKT_BROWSER_ENABLED) is still needed.
         assert rule.enabled and rule.max_tier == 3
         assert rule.allow_browser is True
         assert not rule.allow_challenge_solving
@@ -163,8 +163,8 @@ def test_default_policy_keeps_tier_three_off_and_platforms_require_opt_in() -> N
 
 
 def test_obscura_argv_is_a_list_and_tier_three_stays_disabled() -> None:
-    from leadforge.web.errors import TierUnavailable
-    from leadforge.web.tiers.stealth import require_allowed
+    from konnekt.web.errors import TierUnavailable
+    from konnekt.web.tiers.stealth import require_allowed
 
     assert build_argv("obscura.exe", "https://example.test", 20, stealth=False) == [
         "obscura.exe",
@@ -182,7 +182,7 @@ def test_obscura_argv_is_a_list_and_tier_three_stays_disabled() -> None:
 
 
 def test_terminal_safe_text_replaces_unrepresentable_characters() -> None:
-    from leadforge.cli import _terminal_safe_text
+    from konnekt.cli import _terminal_safe_text
 
     assert _terminal_safe_text("Example 中文", "cp1252") == "Example ??"
     assert _terminal_safe_text("Résumé", "utf-8") == "Résumé"
@@ -201,7 +201,7 @@ def test_terminal_safe_text_replaces_unrepresentable_characters() -> None:
 async def test_robots_status_and_path(status, body, path, expected) -> None:
     with respx.mock(assert_all_called=True) as mock:
         mock.get("https://example.test/robots.txt").mock(return_value=Response(status, text=body))
-        checker = RobotsChecker("LeadForgeTestBot")
+        checker = RobotsChecker("KonnektTestBot")
         assert await checker.allowed(f"https://example.test{path}") is expected
 
 
@@ -210,19 +210,19 @@ async def test_robots_crawl_delay_is_recorded() -> None:
     with respx.mock(assert_all_called=True) as mock:
         mock.get("https://example.test/robots.txt").mock(
             return_value=Response(
-                200, text="User-agent: LeadForgeTestBot\nCrawl-delay: 12\nAllow: /\n"
+                200, text="User-agent: KonnektTestBot\nCrawl-delay: 12\nAllow: /\n"
             )
         )
-        checker = RobotsChecker("LeadForgeTestBot")
+        checker = RobotsChecker("KonnektTestBot")
         assert await checker.allowed("https://example.test/")
         assert checker.crawl_delays["example.test"] == 12
 
 
 @pytest.mark.asyncio
 async def test_router_challenge_pauses_without_escalation(tmp_path, monkeypatch) -> None:
-    from leadforge.web import fetcher as fetcher_module
-    from leadforge.web.errors import Blocked
-    from leadforge.web.tiers.http import RawResponse
+    from konnekt.web import fetcher as fetcher_module
+    from konnekt.web.errors import Blocked
+    from konnekt.web.tiers.http import RawResponse
 
     policy_path = tmp_path / "policy.toml"
     policy_path.write_text(
@@ -240,6 +240,7 @@ async def test_router_challenge_pauses_without_escalation(tmp_path, monkeypatch)
         cache_dir=tmp_path / "cache",
         domain_policy_path=policy_path,
         denylist_hosts_path=tmp_path / "denylist.txt",
+        proxy_file=None,
         pause_hours_on_block=48,
     )
     seen_tiers: list[int] = []
@@ -259,8 +260,8 @@ async def test_router_challenge_pauses_without_escalation(tmp_path, monkeypatch)
 
 @pytest.mark.asyncio
 async def test_router_retries_empty_scrapling_response_with_httpx(tmp_path, monkeypatch) -> None:
-    from leadforge.web import fetcher as fetcher_module
-    from leadforge.web.tiers.http import RawResponse
+    from konnekt.web import fetcher as fetcher_module
+    from konnekt.web.tiers.http import RawResponse
 
     policy_path = tmp_path / "policy.toml"
     policy_path.write_text(
@@ -303,8 +304,8 @@ async def test_router_retries_empty_scrapling_response_with_httpx(tmp_path, monk
 async def test_router_retries_empty_scrapling_robots_response_with_httpx(
     tmp_path, monkeypatch
 ) -> None:
-    from leadforge.web import fetcher as fetcher_module
-    from leadforge.web.tiers.http import RawResponse
+    from konnekt.web import fetcher as fetcher_module
+    from konnekt.web.tiers.http import RawResponse
 
     policy_path = tmp_path / "policy.toml"
     policy_path.write_text(
@@ -338,8 +339,8 @@ async def test_router_retries_empty_scrapling_robots_response_with_httpx(
 
 @pytest.mark.asyncio
 async def test_disabled_host_is_refused_before_any_request(tmp_path, monkeypatch) -> None:
-    from leadforge.web import fetcher as fetcher_module
-    from leadforge.web.errors import DomainPaused
+    from konnekt.web import fetcher as fetcher_module
+    from konnekt.web.errors import DomainPaused
 
     policy_path = tmp_path / "policy.toml"
     policy_path.write_text(
@@ -364,9 +365,9 @@ async def test_disabled_host_is_refused_before_any_request(tmp_path, monkeypatch
 
 @pytest.mark.asyncio
 async def test_router_selects_httpx_transport_for_json_api_hosts(monkeypatch) -> None:
-    from leadforge.web import fetcher as fetcher_module
-    from leadforge.web.policy import DomainRule
-    from leadforge.web.tiers.http import RawResponse
+    from konnekt.web import fetcher as fetcher_module
+    from konnekt.web.policy import DomainRule
+    from konnekt.web.tiers.http import RawResponse
 
     calls = []
 
@@ -400,9 +401,9 @@ async def test_router_selects_httpx_transport_for_json_api_hosts(monkeypatch) ->
 async def test_platform_fetch_purpose_guards(
     tmp_path, monkeypatch, platform, purpose, allowed
 ) -> None:
-    from leadforge.web import fetcher as fetcher_module
-    from leadforge.web.errors import DomainPaused
-    from leadforge.web.tiers.http import RawResponse
+    from konnekt.web import fetcher as fetcher_module
+    from konnekt.web.errors import DomainPaused
+    from konnekt.web.tiers.http import RawResponse
 
     policy_path = tmp_path / "policy.toml"
     policy_path.write_text(

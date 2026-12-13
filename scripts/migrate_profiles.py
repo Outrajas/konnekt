@@ -13,14 +13,14 @@ from pathlib import Path
 _repo = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(_repo / "src"))
 
-from leadforge.profiles import DEPENDENT_TABLES, ensure_schema  # noqa: E402
+from konnekt.profiles import DEPENDENT_TABLES, ensure_schema  # noqa: E402
 
 
 def main() -> int:
-    db_path = Path("data/cache/leadforge.db")
+    db_path = Path("data/cache/konnekt.db")
     if not db_path.exists():
         print(f"database not found: {db_path}", file=sys.stderr)
-        print("run 'leadforge init-db' first", file=sys.stderr)
+        print("run 'konnekt init-db' first", file=sys.stderr)
         return 1
 
     conn = sqlite3.connect(db_path)

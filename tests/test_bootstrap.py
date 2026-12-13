@@ -4,14 +4,14 @@ from __future__ import annotations
 
 import csv
 
-from leadforge.bootstrap import (
+from konnekt.bootstrap import (
     STARTER_COMPANIES,
     ensure_env_file,
     missing_inputs,
     write_starter_companies,
 )
-from leadforge.config import Settings
-from leadforge.stages.domains_resolve import page_mentions, slug_candidates
+from konnekt.config import Settings
+from konnekt.stages.domains_resolve import page_mentions, slug_candidates
 
 
 def test_slug_candidates_prefer_compact_then_trimmed() -> None:
@@ -63,7 +63,7 @@ def test_write_starter_companies_preserves_operator_rows(tmp_path) -> None:
 
 
 def test_ensure_env_file_copies_template_once(tmp_path) -> None:
-    (tmp_path / ".env.free.example").write_text("LEADFORGE_PROXY_URL=\n", encoding="utf-8")
+    (tmp_path / ".env.free.example").write_text("KONNEKT_PROXY_URL=\n", encoding="utf-8")
     assert ensure_env_file(tmp_path) is True
     assert (tmp_path / ".env").exists()
     assert ensure_env_file(tmp_path) is False  # second run is a no-op

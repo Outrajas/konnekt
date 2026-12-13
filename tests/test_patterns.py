@@ -1,9 +1,9 @@
 import pytest
 
-from leadforge.db import connect, init_schema
-from leadforge.models import Contact, EmailCandidate
-from leadforge.stages.pattern_learn import is_established, record_pattern_sample
-from leadforge.tools.email_patterns import generate, infer_pattern, rank_patterns
+from konnekt.db import connect, init_schema
+from konnekt.models import Contact, EmailCandidate
+from konnekt.stages.pattern_learn import is_established, record_pattern_sample
+from konnekt.tools.email_patterns import generate, infer_pattern, rank_patterns
 
 
 @pytest.mark.parametrize(

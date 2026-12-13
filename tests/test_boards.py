@@ -5,11 +5,11 @@ from pathlib import Path
 
 import pytest
 
-from leadforge.sources.himalayas import parse_himalayas
-from leadforge.sources.instahyre import parse_instahyre
-from leadforge.sources.remoteok import parse_remoteok
-from leadforge.sources.remotive import parse_remotive
-from leadforge.sources.unstop import parse_unstop
+from konnekt.sources.himalayas import parse_himalayas
+from konnekt.sources.instahyre import parse_instahyre
+from konnekt.sources.remoteok import parse_remoteok
+from konnekt.sources.remotive import parse_remotive
+from konnekt.sources.unstop import parse_unstop
 
 FIX = Path(__file__).parent / "fixtures" / "sources"
 

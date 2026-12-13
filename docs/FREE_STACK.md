@@ -29,7 +29,7 @@ LLM_FALLBACK_BASE_URL=... LLM_FALLBACK_API_KEY=... LLM_FALLBACK_MODEL=...
 ```
 
 Two levers keep you inside a free tier without touching code:
-`LEADFORGE_LLM_REQUESTS_PER_MINUTE` and `LEADFORGE_LLM_DAILY_CAP`. The client
+`KONNEKT_LLM_REQUESTS_PER_MINUTE` and `KONNEKT_LLM_DAILY_CAP`. The client
 enforces both locally, before the provider can 429 you.
 
 If you have the hardware, **Ollama is the only option with no quota at all** —
@@ -83,7 +83,7 @@ Three modes, only one needs money:
 | `domain` | a real address at a domain you control | no — ~₹800/yr for the domain |
 
 `null_sender` is the standard non-sending verification trick and needs no
-mailbox at all. Set `LEADFORGE_SMTP_VERIFY_MODE=null_sender` and skip the domain
+mailbox at all. Set `KONNEKT_SMTP_VERIFY_MODE=null_sender` and skip the domain
 purchase entirely.
 
 Sending outreach stays manual either way — the project has no send path, by
@@ -96,7 +96,7 @@ design. That part costs nothing because you send from your normal mail client.
 - **DuckDuckGo HTML** adapter: built in, no key.
 - **SearXNG**: self-host with Docker (`docker run -p 8888:8080 searxng/searxng`),
   free, and the better option because it aggregates several engines:
-  `LEADFORGE_SEARXNG_BASE_URL=http://127.0.0.1:8888`.
+  `KONNEKT_SEARXNG_BASE_URL=http://127.0.0.1:8888`.
 
 ---
 

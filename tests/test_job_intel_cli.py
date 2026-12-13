@@ -4,15 +4,15 @@ from __future__ import annotations
 import pytest
 from typer.testing import CliRunner
 
-from leadforge import cli as cli_mod
-from leadforge.cli import app
+from konnekt import cli as cli_mod
+from konnekt.cli import app
 
 
 @pytest.fixture
 def isolated_settings(tmp_path, monkeypatch):
-    from leadforge.db import connect, init_schema
+    from konnekt.db import connect, init_schema
 
-    db = tmp_path / "cache" / "leadforge.db"
+    db = tmp_path / "cache" / "konnekt.db"
     db.parent.mkdir(parents=True, exist_ok=True)
     monkeypatch.setattr(cli_mod.settings, "data_dir", tmp_path)
     try:

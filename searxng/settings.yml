@@ -1,0 +1,11 @@
+use_default_settings: true
+server:
+  secret_key: "konnekt-local-searxng-dev-only"
+  limiter: false
+  image_proxy: false
+search:
+  safe_search: 0
+  autocomplete: ""
+  formats:
+    - html
+    - json

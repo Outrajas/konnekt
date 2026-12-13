@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from leadforge.sources.domains import (
+from konnekt.sources.domains import (
     is_synthetic_domain,
     load_domain_overrides,
     resolve_domain,

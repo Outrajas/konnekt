@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from leadforge.db import MIGRATIONS, connect, init_schema, schema_version
+from konnekt.db import MIGRATIONS, connect, init_schema, schema_version
 
 
 @pytest.fixture

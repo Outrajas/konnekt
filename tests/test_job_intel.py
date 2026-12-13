@@ -1,7 +1,7 @@
 """Tests for job_intel extraction (salary + tech stack)."""
 from __future__ import annotations
 
-from leadforge.job_intel import extract_salary, extract_tech_stack
+from konnekt.job_intel import extract_salary, extract_tech_stack
 
 # ---------------- salary ----------------
 

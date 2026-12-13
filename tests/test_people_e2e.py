@@ -6,10 +6,10 @@ import json
 
 import pytest
 
-from leadforge import cli as cli_mod
-from leadforge.db import connect, init_schema
-from leadforge.models import PersonCandidate
-from leadforge.stages.people_e2e import (
+from konnekt import cli as cli_mod
+from konnekt.db import connect, init_schema
+from konnekt.models import PersonCandidate
+from konnekt.stages.people_e2e import (
     _split_name,
     _upsert_person,
     find_people_for_company,
@@ -20,7 +20,7 @@ from leadforge.stages.people_e2e import (
 
 @pytest.fixture
 def settings(tmp_path, monkeypatch):
-    db = tmp_path / "cache" / "leadforge.db"
+    db = tmp_path / "cache" / "konnekt.db"
     db.parent.mkdir(parents=True, exist_ok=True)
     monkeypatch.setattr(cli_mod.settings, "data_dir", tmp_path)
     try:
@@ -164,7 +164,7 @@ class _FakeFetcher:
             class R:
                 def __init__(self, h): self.html = h
             return R(self.pages[url])
-        from leadforge.web.errors import FetchError
+        from konnekt.web.errors import FetchError
         raise FetchError(f"not found {url}")
 
 
@@ -301,7 +301,7 @@ def test_run_e2e_no_jobs_returns_empty(settings):
 
 def test_upsert_person_rejects_nav_name(settings):
     """Person rows with nav-like names must not be persisted."""
-    from leadforge.models import PersonCandidate
+    from konnekt.models import PersonCandidate
 
     conn = connect(settings.db_path)
     try:
@@ -325,7 +325,7 @@ def test_upsert_person_rejects_nav_name(settings):
 
 def test_upsert_person_rejects_no_title(settings):
     """A real name without a role is suspicious — reject."""
-    from leadforge.models import PersonCandidate
+    from konnekt.models import PersonCandidate
 
     conn = connect(settings.db_path)
     try:
@@ -347,7 +347,7 @@ def test_upsert_person_rejects_no_title(settings):
 
 def test_upsert_person_rejects_title_without_role(settings):
     """A title that isn't a role keyword is not accepted."""
-    from leadforge.models import PersonCandidate
+    from konnekt.models import PersonCandidate
 
     conn = connect(settings.db_path)
     try:

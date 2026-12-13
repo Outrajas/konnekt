@@ -2,7 +2,7 @@ import csv
 
 import pytest
 
-from leadforge import cli
+from konnekt import cli
 
 
 def _companies(path, count=8):

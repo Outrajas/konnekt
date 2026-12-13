@@ -5,10 +5,10 @@ import asyncio
 
 import pytest
 
-from leadforge import cli as cli_mod
-from leadforge.db import connect, init_schema
-from leadforge.models import VerificationVerdict
-from leadforge.stages.email_e2e import (
+from konnekt import cli as cli_mod
+from konnekt.db import connect, init_schema
+from konnekt.models import VerificationVerdict
+from konnekt.stages.email_e2e import (
     _persist_email,
     find_emails_for_person,
     run_email_e2e,
@@ -17,7 +17,7 @@ from leadforge.stages.email_e2e import (
 
 @pytest.fixture
 def settings(tmp_path, monkeypatch):
-    db = tmp_path / "cache" / "leadforge.db"
+    db = tmp_path / "cache" / "konnekt.db"
     db.parent.mkdir(parents=True, exist_ok=True)
     monkeypatch.setattr(cli_mod.settings, "data_dir", tmp_path)
     try:
@@ -83,7 +83,7 @@ def test_find_emails_smtp_verified(settings, person_augury):
     """Inject async probe_fn + async mx_resolver; verify verdicts become SEND."""
     row = _fetch_person(settings, person_augury["person_id"])
 
-    from leadforge.tools.smtp_verify import Probe
+    from konnekt.tools.smtp_verify import Probe
 
     async def _fake_probe(hosts, address, mail_from, helo, timeout_seconds, ports):
         # Match the real ProbeFn signature and return a Probe instance.
@@ -135,7 +135,7 @@ def test_find_emails_empty_name_returns_empty(settings):
 def test_persist_email_creates(settings, person_augury):
     conn = connect(settings.db_path)
     try:
-        from leadforge.models import Contact, EmailCandidate
+        from konnekt.models import Contact, EmailCandidate
         contact = Contact(first_name="Jane", last_name="Smith", domain="augury.com")
         c = EmailCandidate(
             email="jane.smith@augury.com", contact=contact,
@@ -158,7 +158,7 @@ def test_persist_email_creates(settings, person_augury):
 def test_persist_email_dedupes(settings, person_augury):
     conn = connect(settings.db_path)
     try:
-        from leadforge.models import Contact, EmailCandidate
+        from konnekt.models import Contact, EmailCandidate
         contact = Contact(first_name="Jane", last_name="Smith", domain="augury.com")
         c = EmailCandidate(
             email="jane.smith@augury.com", contact=contact,

@@ -1,6 +1,6 @@
-from leadforge import cli
-from leadforge.draft_quality import quality_issues
-from leadforge.models import Contact
+from konnekt import cli
+from konnekt.draft_quality import quality_issues
+from konnekt.models import Contact
 
 
 def test_quality_checker_accepts_complete_draft_and_rejects_bad_content() -> None:

@@ -40,9 +40,9 @@ if (-not (Test-Path $backup)) {
 }
 
 $desired = [ordered]@{
-    "LEADFORGE_SMTP_VERIFY_MODE"    = $Mode
-    "LEADFORGE_SMTP_TIMEOUT"        = "10.0"
-    "LEADFORGE_SMTP_MAX_CONCURRENT" = "3"
+    "KONNEKT_SMTP_VERIFY_MODE"    = $Mode
+    "KONNEKT_SMTP_TIMEOUT"        = "10.0"
+    "KONNEKT_SMTP_MAX_CONCURRENT" = "3"
 }
 
 $lines = [System.IO.File]::ReadAllLines((Join-Path $PWD $EnvFile))
@@ -79,7 +79,7 @@ $exampleFile = ".env.example"
 if (Test-Path $exampleFile) {
     $exampleLines = [System.IO.File]::ReadAllLines((Join-Path $PWD $exampleFile))
     $hasMode = $false
-    foreach ($ln in $exampleLines) { if ($ln -match '^\s*(LEADFORGE_)?SMTP_VERIFY_MODE\s*=') { $hasMode = $true } }
+    foreach ($ln in $exampleLines) { if ($ln -match '^\s*(KONNEKT_)?SMTP_VERIFY_MODE\s*=') { $hasMode = $true } }
     if (-not $hasMode) {
         $extra = @(
             "",
@@ -87,7 +87,7 @@ if (Test-Path $exampleFile) {
             "#   null_sender = free, no domain needed (MAIL FROM:<>)",
             "#   off         = skip SMTP entirely (pattern-only confidence)",
             "#   domain      = requires SMTP_MAIL_FROM on a domain you own",
-            "LEADFORGE_SMTP_VERIFY_MODE=null_sender"
+            "KONNEKT_SMTP_VERIFY_MODE=null_sender"
         )
         [System.IO.File]::AppendAllText((Join-Path $PWD $exampleFile), ("`r`n" + ($extra -join "`r`n") + "`r`n"), $utf8NoBom)
         Write-Host "  documented SMTP_VERIFY_MODE in $exampleFile" -ForegroundColor Yellow
@@ -97,13 +97,13 @@ if (Test-Path $exampleFile) {
 Write-Host ""
 Write-Host "SMTP config (names only):" -ForegroundColor Cyan
 [System.IO.File]::ReadAllLines((Join-Path $PWD $EnvFile)) | ForEach-Object {
-    if ($_ -match '^\s*((LEADFORGE_)?SMTP_[A-Z_]+)\s*=') { Write-Host "  $($Matches[1])" }
+    if ($_ -match '^\s*((KONNEKT_)?SMTP_[A-Z_]+)\s*=') { Write-Host "  $($Matches[1])" }
 }
 
 # Sanity
 $hasMailFrom = $false
 [System.IO.File]::ReadAllLines((Join-Path $PWD $EnvFile)) | ForEach-Object {
-    if ($_ -match '^\s*(LEADFORGE_)?SMTP_MAIL_FROM\s*=\s*.+$') { $hasMailFrom = $true }
+    if ($_ -match '^\s*(KONNEKT_)?SMTP_MAIL_FROM\s*=\s*.+$') { $hasMailFrom = $true }
 }
 if ($Mode -eq "domain" -and -not $hasMailFrom) {
     Write-Host ""

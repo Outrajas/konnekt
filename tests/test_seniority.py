@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import pytest
 
-from leadforge.seniority import infer_seniority
+from konnekt.seniority import infer_seniority
 
 
 @pytest.mark.parametrize("title,expected", [

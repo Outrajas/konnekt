@@ -28,37 +28,37 @@ $ErrorActionPreference = "Stop"
 $repo = Split-Path -Parent $PSScriptRoot
 Set-Location $repo
 
-$exe = Join-Path $repo ".venv\Scripts\leadforge.exe"
+$exe = Join-Path $repo ".venv\Scripts\konnekt.exe"
 if (Test-Path $exe) {
-    $leadforge = $exe
-    $leadforgePrefix = @()
+    $konnekt = $exe
+    $konnektPrefix = @()
 } else {
-    $leadforge = "py"
-    $leadforgePrefix = @("-3.12", "-m", "leadforge.cli")
+    $konnekt = "py"
+    $konnektPrefix = @("-3.12", "-m", "konnekt.cli")
     Write-Host "No local .venv found; using the active Python 3.12 installation." -ForegroundColor Yellow
 }
 
-$oldBrowserEnabled = $env:LEADFORGE_BROWSER_ENABLED
-$oldBrowserHeaded = $env:LEADFORGE_BROWSER_HEADED
-$env:LEADFORGE_BROWSER_ENABLED = "true"
-$env:LEADFORGE_BROWSER_HEADED = "true"
+$oldBrowserEnabled = $env:KONNEKT_BROWSER_ENABLED
+$oldBrowserHeaded = $env:KONNEKT_BROWSER_HEADED
+$env:KONNEKT_BROWSER_ENABLED = "true"
+$env:KONNEKT_BROWSER_HEADED = "true"
 
 try {
-    Write-Host "=== LeadForge live enrichment ===" -ForegroundColor Cyan
+    Write-Host "=== Konnekt live enrichment ===" -ForegroundColor Cyan
     Write-Host "repo:        $repo"
     Write-Host "profile:     $Profile"
     Write-Host "browser:     headed, data/browser-profile"
     Write-Host "mail:        disabled; no send command is invoked"
-    Write-Host "trajectory:  data/cache/leadforge.db"
+    Write-Host "trajectory:  data/cache/konnekt.db"
     Write-Host ""
 
     if ($DryRun) {
-        & $leadforge @leadforgePrefix doctor
+        & $konnekt @konnektPrefix doctor
     } else {
-        & $leadforge @leadforgePrefix doctor --require-browser
+        & $konnekt @konnektPrefix doctor --require-browser
     }
     if ($LASTEXITCODE -ne 0) {
-        throw "leadforge doctor failed"
+        throw "konnekt doctor failed"
     }
 
     $args = @(
@@ -74,14 +74,14 @@ try {
     }
 
     Write-Host "Starting live pipeline. Watch this terminal and the browser window." -ForegroundColor Green
-    & $leadforge @leadforgePrefix @args
+    & $konnekt @konnektPrefix @args
     if ($LASTEXITCODE -ne 0) {
         throw "live enrichment failed with exit code $LASTEXITCODE"
     }
 
     Write-Host ""
     Write-Host "=== persisted evidence ===" -ForegroundColor Cyan
-    & $leadforge @leadforgePrefix report --since 7
+    & $konnekt @konnektPrefix report --since 7
     if ($LASTEXITCODE -ne 0) {
         Write-Host "report unavailable; pipeline output remains above." -ForegroundColor Yellow
     }
@@ -92,13 +92,13 @@ try {
 }
 finally {
     if ($null -eq $oldBrowserEnabled) {
-        Remove-Item Env:LEADFORGE_BROWSER_ENABLED -ErrorAction SilentlyContinue
+        Remove-Item Env:KONNEKT_BROWSER_ENABLED -ErrorAction SilentlyContinue
     } else {
-        $env:LEADFORGE_BROWSER_ENABLED = $oldBrowserEnabled
+        $env:KONNEKT_BROWSER_ENABLED = $oldBrowserEnabled
     }
     if ($null -eq $oldBrowserHeaded) {
-        Remove-Item Env:LEADFORGE_BROWSER_HEADED -ErrorAction SilentlyContinue
+        Remove-Item Env:KONNEKT_BROWSER_HEADED -ErrorAction SilentlyContinue
     } else {
-        $env:LEADFORGE_BROWSER_HEADED = $oldBrowserHeaded
+        $env:KONNEKT_BROWSER_HEADED = $oldBrowserHeaded
     }
 }

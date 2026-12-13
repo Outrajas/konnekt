@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pytest
 
-from leadforge.sources.search import parse_duckduckgo_results
+from konnekt.sources.search import parse_duckduckgo_results
 
 FIXTURE = Path("tests/fixtures/search/ddg_stripe_engineering_blog.html.gz")
 

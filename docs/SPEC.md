@@ -5,7 +5,7 @@ Operator-approved deviations are tracked in docs/SPEC_DELTA.md. Do not edit this
 file; propose changes in SPEC_DELTA.md and the operator will merge them here.
 -->
 
-# leadforge — Project Specification
+# konnekt — Project Specification
 
 **Repository:** `https://github.com/Outrajas/majdoori`
 **Version:** 0.1.0 (scaffold)
@@ -51,7 +51,7 @@ The pipeline must be **auditable** — every email candidate carries its full pr
 
 ## 3. Architecture
 
-The pipeline is five stages, connected linearly. Each stage is a separate module under `src/leadforge/stages/`. Each external tool is wrapped under `src/leadforge/tools/`.
+The pipeline is five stages, connected linearly. Each stage is a separate module under `src/konnekt/stages/`. Each external tool is wrapped under `src/konnekt/tools/`.
 
 ```
 ┌─────────────────────────────────────────────────────────────────┐
@@ -193,7 +193,7 @@ The comparison literature names Scrapling as the tool for "a full pipeline that 
 
 ## 5. Data Model
 
-Three core Pydantic models, already written into `src/leadforge/models.py`:
+Three core Pydantic models, already written into `src/konnekt/models.py`:
 
 **`Contact`** — a person we're trying to reach.
 - `first_name`, `last_name`, `domain` (required)
@@ -293,11 +293,11 @@ These are not suggestions. They are constraints the code enforces.
 ## 10. Current State
 
 **Built:**
-- Project scaffold (`src/leadforge/`, `data/`, `tests/`, `scripts/`)
+- Project scaffold (`src/konnekt/`, `data/`, `tests/`, `scripts/`)
 - `pyproject.toml` with dependencies: pydantic, pydantic-settings, typer, rich, httpx, aiosmtplib, dnspython, python-dotenv
 - `config.py` — `Settings` class with env-var loading
 - `models.py` — `Contact`, `EmailCandidate`, `EnrichmentResult`
-- `cli.py` — `leadforge doctor` and `leadforge version`
+- `cli.py` — `konnekt doctor` and `konnekt version`
 - Venv created with Python 3.12.10, package installed editable
 - Git remote wired to `https://github.com/Outrajas/majdoori`, first commit pushed
 
@@ -310,13 +310,13 @@ These are not suggestions. They are constraints the code enforces.
 - `stages/contacts.py` — Google dorks + Social Analyzer (Stage 2)
 - `stages/email_discovery.py` — orchestrates pattern gen + web crawl (Stage 3)
 - `pipeline.py` — runs all stages over a CSV of contacts
-- CLI commands: `leadforge enrich`, `leadforge verify`, `leadforge discover`
+- CLI commands: `konnekt enrich`, `konnekt verify`, `konnekt discover`
 
 ---
 
 ## 11. Immediate Next Step
 
-`src/leadforge/tools/smtp_verify.py` — the verification module. Everything downstream depends on this being correct. It must:
+`src/konnekt/tools/smtp_verify.py` — the verification module. Everything downstream depends on this being correct. It must:
 
 - Accept a `Contact` and a list of `EmailCandidate` objects
 - Resolve MX records via `dnspython`

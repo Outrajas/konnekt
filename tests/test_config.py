@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from leadforge.config import (
+from konnekt.config import (
     _SETTING_ENV_NAMES,
     _SETTING_ENV_NAMES_PRESENT,
     Settings,
@@ -15,7 +15,7 @@ def test_settings_defaults() -> None:
     assert settings.walk_max_depth == 3
     assert settings.walk_stale_hops == 2
     assert settings.walk_wall_clock_seconds == 600
-    assert settings.db_path.as_posix() == "data/cache/leadforge.db"
+    assert settings.db_path.as_posix() == "data/cache/konnekt.db"
     assert settings.domain_policy_path.as_posix() == "data/domain_policy.toml"
     assert settings.llm_api_key is None
 
@@ -34,16 +34,12 @@ def test_obscura_path_uses_operator_named_environment_variable(monkeypatch) -> N
 
 def test_unprefixed_and_prefixed_aliases_are_accepted_without_printing_values(monkeypatch) -> None:
     monkeypatch.delenv("LLM_MODEL", raising=False)
-    monkeypatch.delenv("LEADFORGE_SMTP_MAIL_FROM", raising=False)
-    _SETTING_ENV_NAMES.pop("llm_model", None)
-    _SETTING_ENV_NAMES_PRESENT.pop("llm_api_key", None)
-    # The name cache is process-global and a real .env may have populated it
-    # before this test runs; clear the field we assert on.
-    _SETTING_ENV_NAMES.pop("smtp_mail_from", None)
-    _SETTING_ENV_NAMES_PRESENT.pop("smtp_mail_from", None)
+    monkeypatch.delenv("KONNEKT_SMTP_MAIL_FROM", raising=False)
+    _SETTING_ENV_NAMES.clear()
+    _SETTING_ENV_NAMES_PRESENT.clear()
     monkeypatch.setenv("LLM_API_KEY", "do-not-print-this")
-    monkeypatch.setenv("LEADFORGE_LLM_API_KEY", "also-do-not-print-this")
-    monkeypatch.setenv("LEADFORGE_LLM_MODEL", "test-model")
+    monkeypatch.setenv("KONNEKT_LLM_API_KEY", "also-do-not-print-this")
+    monkeypatch.setenv("KONNEKT_LLM_MODEL", "test-model")
     monkeypatch.setenv("SMTP_MAIL_FROM", "sender@company.invalid")
     monkeypatch.setenv("DNS_NAMESERVERS", '["192.0.2.1"]')
     settings = Settings(_env_file=None)
@@ -54,8 +50,8 @@ def test_unprefixed_and_prefixed_aliases_are_accepted_without_printing_values(mo
     assert setting_env_name("llm_api_key") == "LLM_API_KEY"
     assert setting_env_name("smtp_mail_from") == "SMTP_MAIL_FROM"
     assert setting_env_name("dns_nameservers") == "DNS_NAMESERVERS"
-    assert setting_env_name("llm_model") == "LEADFORGE_LLM_MODEL"
-    assert set(setting_env_names("llm_api_key")) == {"LLM_API_KEY", "LEADFORGE_LLM_API_KEY"}
+    assert setting_env_name("llm_model") == "KONNEKT_LLM_MODEL"
+    assert set(setting_env_names("llm_api_key")) == {"LLM_API_KEY", "KONNEKT_LLM_API_KEY"}
     assert "do-not-print-this" not in repr(settings)
 
 
@@ -65,3 +61,20 @@ def test_empty_environment_alias_name_is_reported_without_its_value(monkeypatch)
     settings = Settings(_env_file=None)
     assert settings.smtp_mail_from is None
     assert setting_env_name("smtp_mail_from") == "SMTP_MAIL_FROM"
+
+
+def test_legacy_leadforge_env_vars_remain_supported(monkeypatch) -> None:
+    monkeypatch.delenv("KONNEKT_LLM_MODEL", raising=False)
+    monkeypatch.delenv("LLM_MODEL", raising=False)
+    _SETTING_ENV_NAMES.clear()
+    _SETTING_ENV_NAMES_PRESENT.clear()
+    monkeypatch.setenv("LEADFORGE_LLM_MODEL", "legacy-model")
+    monkeypatch.setenv("LEADFORGE_SMTP_VERIFY_MODE", "null_sender")
+    s1 = Settings(_env_file=None)
+    assert s1.llm_model == "legacy-model"
+    assert s1.smtp_verify_mode == "null_sender"
+    assert setting_env_name("llm_model") == "LEADFORGE_LLM_MODEL"
+
+    monkeypatch.setenv("KONNEKT_LLM_MODEL", "preferred-model")
+    s2 = Settings(_env_file=None)
+    assert s2.llm_model == "preferred-model"

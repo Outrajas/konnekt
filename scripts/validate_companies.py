@@ -22,7 +22,7 @@ import dns.exception
 import dns.resolver
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
-from leadforge.sources.domains import is_synthetic_domain  # noqa: E402
+from konnekt.sources.domains import is_synthetic_domain  # noqa: E402
 
 FIELDS = ("name", "domain", "note")
 
@@ -87,7 +87,7 @@ def main() -> int:
         writer.writeheader()
         writer.writerows(good)
     print(f"\nwrote {len(good)} rows to {out}")
-    print("point discover at it:  leadforge discover --companies", out)
+    print("point discover at it:  konnekt discover --companies", out)
     return 0 if good else 1
 
 

@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from leadforge.profiles import (
+from konnekt.profiles import (
     Profile,
     delete_profile,
     ensure_schema,

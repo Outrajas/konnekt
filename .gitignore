@@ -78,6 +78,7 @@ scripts/test_*.py
 
 # Tier-3 browser profile (contains session state; never commit)
 data/browser-profile/
+chat_session_archive_*/
 
 
 # harvested free proxies (volatile, third-party)

@@ -1,7 +1,7 @@
-from leadforge.llm.prompts import PROMPT_VERSION, SYSTEM_PROMPT, build_user_message
-from leadforge.llm.schemas import NextLink, PageExtraction, PersonMention
-from leadforge.llm.validate import validate_page_extraction
-from leadforge.web.extract import FoundEmail, Link
+from konnekt.llm.prompts import PROMPT_VERSION, SYSTEM_PROMPT, build_user_message
+from konnekt.llm.schemas import NextLink, PageExtraction, PersonMention
+from konnekt.llm.validate import validate_page_extraction
+from konnekt.web.extract import FoundEmail, Link
 
 
 def test_adversarial_extraction_drops_hallucinated_name_email_and_url() -> None:

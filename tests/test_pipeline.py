@@ -3,20 +3,20 @@ import csv
 import logging
 from pathlib import Path
 
-from leadforge import cli, pipeline
-from leadforge.config import Settings
-from leadforge.db import connect, init_schema
-from leadforge.llm.client import LLMNotConfigured
-from leadforge.models import (
+from konnekt import cli, pipeline
+from konnekt.config import Settings
+from konnekt.db import connect, init_schema
+from konnekt.llm.client import LLMNotConfigured
+from konnekt.models import (
     Contact,
     EmailCandidate,
     EnrichmentResult,
     VerificationMethod,
     VerificationVerdict,
 )
-from leadforge.pipeline import run_enrichment
-from leadforge.stages.replay import ReplayFetcher
-from leadforge.stages.walk import WalkResult
+from konnekt.pipeline import run_enrichment
+from konnekt.stages.replay import ReplayFetcher
+from konnekt.stages.walk import WalkResult
 
 
 def test_pipeline_replay_is_offline_and_returns_provenance(tmp_path) -> None:
@@ -212,7 +212,7 @@ def test_info_logs_never_include_email_or_page_text(tmp_path, monkeypatch, caplo
         raise RuntimeError(f"{sensitive_email} {sensitive_page_text}")
 
     monkeypatch.setattr(pipeline, "walk_person", fake_walk)
-    with caplog.at_level(logging.INFO, logger="leadforge.pipeline"):
+    with caplog.at_level(logging.INFO, logger="konnekt.pipeline"):
         asyncio.run(
             run_enrichment(
                 [Contact(first_name="Jane", last_name="Doe", domain="example.invalid")],

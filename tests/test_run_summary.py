@@ -1,9 +1,9 @@
 import json
 import re
 
-from leadforge.config import Settings
-from leadforge.db import connect, init_schema
-from leadforge.stages.run_summary import export_run_summary
+from konnekt.config import Settings
+from konnekt.db import connect, init_schema
+from konnekt.stages.run_summary import export_run_summary
 
 
 def test_run_summary_contains_counts_only_and_no_url_queries(tmp_path):

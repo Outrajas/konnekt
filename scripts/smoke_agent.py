@@ -6,7 +6,7 @@ from pathlib import Path
 _repo = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(_repo / "src"))
 
-from leadforge.sources.people_agent import find_people_agentic
+from konnekt.sources.people_agent import find_people_agentic
 
 
 async def main():

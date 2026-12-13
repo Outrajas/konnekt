@@ -2,7 +2,7 @@ from pathlib import Path
 
 import pytest
 
-from leadforge.web.extract import (
+from konnekt.web.extract import (
     classify_host,
     clean_text,
     extract_emails,

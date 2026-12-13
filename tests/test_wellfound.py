@@ -4,7 +4,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from leadforge.sources.wellfound import (
+from konnekt.sources.wellfound import (
     build_search_url,
     filter_jobs_for_operator,
     parse_wellfound,
@@ -200,7 +200,7 @@ def test_build_search_url_default():
 
 
 def _make_job(**overrides):
-    from leadforge.models import Job
+    from konnekt.models import Job
     base = dict(
         company="X",
         domain="x.wellfound",
@@ -440,21 +440,21 @@ def test_build_search_url_no_profile_global():
 
 
 def test_build_search_url_with_profile_india():
-    from leadforge.models import OperatorProfile
+    from konnekt.models import OperatorProfile
     profile = OperatorProfile(target_titles=["Data Analyst"])
     url = build_search_url(profile)
     assert url == "https://wellfound.com/role/l/data-analyst/india"
 
 
 def test_build_search_url_with_profile_global():
-    from leadforge.models import OperatorProfile
+    from konnekt.models import OperatorProfile
     profile = OperatorProfile(target_titles=["Software Engineer"])
     url = build_search_url(profile, india=False)
     assert url == "https://wellfound.com/role/r/software-engineer"
 
 
 def test_build_search_url_with_profile_multiword():
-    from leadforge.models import OperatorProfile
+    from konnekt.models import OperatorProfile
     profile = OperatorProfile(target_titles=["Machine Learning Engineer"])
     url = build_search_url(profile)
     assert url == "https://wellfound.com/role/l/machine-learning-engineer/india"
@@ -462,7 +462,7 @@ def test_build_search_url_with_profile_multiword():
 
 import asyncio  # noqa: E402
 
-from leadforge.sources.wellfound import fetch_wellfound_jobs  # noqa: E402
+from konnekt.sources.wellfound import fetch_wellfound_jobs  # noqa: E402
 
 
 class _FakeResponse:
@@ -482,7 +482,7 @@ class _FakeFetcher:
     async def fetch(self, url: str, **kwargs):
         self.calls.append({"url": url, **kwargs})
         if self.fail:
-            from leadforge.web.errors import FetchError
+            from konnekt.web.errors import FetchError
 
             raise FetchError("simulated")
         return _FakeResponse(self.html)
@@ -545,7 +545,7 @@ def test_fetch_wellfound_jobs_returns_empty_on_empty_html():
 
 
 def test_fetch_wellfound_jobs_uses_profile_url():
-    from leadforge.models import OperatorProfile
+    from konnekt.models import OperatorProfile
 
     profile = OperatorProfile(target_titles=["Data Analyst"])
     apollo = _search_apollo_for_test()

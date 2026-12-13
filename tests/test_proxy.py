@@ -4,11 +4,11 @@ from __future__ import annotations
 
 import pytest
 
-from leadforge.config import Settings
-from leadforge.web import proxy as proxy_mod
-from leadforge.web.proxy import ProxyError, parse_proxy, redact
-from leadforge.web.tiers.http import _proxy_for
-from leadforge.web.tiers.obscura import build_argv
+from konnekt.config import Settings
+from konnekt.web import proxy as proxy_mod
+from konnekt.web.proxy import ProxyError, parse_proxy, redact
+from konnekt.web.tiers.http import _proxy_for
+from konnekt.web.tiers.obscura import build_argv
 
 
 def test_parse_http_proxy_with_credentials() -> None:
@@ -93,7 +93,7 @@ def test_obscura_argv_carries_proxy_only_when_given() -> None:
 
 async def test_browser_context_options_include_split_proxy(monkeypatch) -> None:
     """Tier 3 must hand Playwright server/username/password, not one URL."""
-    from leadforge.web.tiers import browser as browser_tier
+    from konnekt.web.tiers import browser as browser_tier
     from tests.test_browser_tier import FakeContext, FakeEngine, FakePage
 
     page = FakePage("<html>ok</html>", "https://example.test/")
@@ -110,7 +110,7 @@ async def test_browser_context_options_include_split_proxy(monkeypatch) -> None:
                 browser_settle_ms=0,
                 proxy_url="socks5://user:pass@gate.example.net:1080",
             ),
-            rule=__import__("leadforge.web.policy", fromlist=["DomainRule"]).DomainRule(
+            rule=__import__("konnekt.web.policy", fromlist=["DomainRule"]).DomainRule(
                 max_tier=3, allow_browser=True
             ),
         )
@@ -126,7 +126,7 @@ async def test_browser_context_options_include_split_proxy(monkeypatch) -> None:
 
 
 def test_browser_proxy_disabled_keeps_options_clean() -> None:
-    from leadforge.web.tiers.browser import BrowserSession
+    from konnekt.web.tiers.browser import BrowserSession
 
     session = BrowserSession(Settings(browser_enabled=True, proxy_tier3=False))
     assert "proxy" not in session._context_options(None)

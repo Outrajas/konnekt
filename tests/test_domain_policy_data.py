@@ -10,7 +10,7 @@ def test_operator_approved_platform_policy() -> None:
     for domain in ("linkedin.com", "indeed.com", "glassdoor.com"):
         rule = policy[domain]
         # Operator decision (2026-10-31): the three big platforms may use the
-        # Tier-3 headed browser, but only when LEADFORGE_BROWSER_ENABLED is on.
+        # Tier-3 headed browser, but only when KONNEKT_BROWSER_ENABLED is on.
         # Spacing stays polite and challenge solving stays off.
         assert rule["enabled"] is True
         assert rule["min_delay_s"] >= 5.0

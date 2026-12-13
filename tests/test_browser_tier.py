@@ -4,11 +4,11 @@ from __future__ import annotations
 
 import pytest
 
-from leadforge.config import Settings
-from leadforge.web.errors import TierUnavailable
-from leadforge.web.policy import DomainRule
-from leadforge.web.tiers import browser as browser_tier
-from leadforge.web.tiers.http import RawResponse
+from konnekt.config import Settings
+from konnekt.web.errors import TierUnavailable
+from konnekt.web.policy import DomainRule
+from konnekt.web.tiers import browser as browser_tier
+from konnekt.web.tiers.http import RawResponse
 
 
 class FakeResponse:
@@ -194,7 +194,7 @@ async def test_challenge_page_fails_after_bounded_wait(monkeypatch) -> None:
     context = FakeContext(page)
     monkeypatch.setattr(browser_tier, "_load_engine", lambda preferred="auto": FakeEngine(context))
 
-    from leadforge.web.errors import FetchFailed
+    from konnekt.web.errors import FetchFailed
 
     with pytest.raises(FetchFailed, match="Challenge"):
         await browser_tier.fetch(
@@ -242,8 +242,8 @@ def test_engine_status_reports_importable_engines(monkeypatch) -> None:
 
 async def test_router_skips_unavailable_tier_and_climbs(monkeypatch, tmp_path) -> None:
     """Tier 2 missing (no Obscura) must not stop the climb to Tier 3."""
-    from leadforge.web.fetcher import Fetcher
-    from leadforge.web.tiers.http import RawResponse
+    from konnekt.web.fetcher import Fetcher
+    from konnekt.web.tiers.http import RawResponse
 
     settings = Settings(
         browser_enabled=True,
@@ -260,7 +260,7 @@ async def test_router_skips_unavailable_tier_and_climbs(monkeypatch, tmp_path) -
         encoding="utf-8",
     )
     fetcher = Fetcher(settings)
-    from leadforge.db import connect, init_schema
+    from konnekt.db import connect, init_schema
 
     conn = connect(settings.db_path)
     init_schema(conn)
@@ -273,7 +273,7 @@ async def test_router_skips_unavailable_tier_and_climbs(monkeypatch, tmp_path) -
     async def fake_tier(tier, url, rule, *, force_httpx=False, proxy=None):
         tiers.append(tier)
         if tier == 2:
-            raise __import__("leadforge.web.errors", fromlist=["TierUnavailable"]).TierUnavailable(
+            raise __import__("konnekt.web.errors", fromlist=["TierUnavailable"]).TierUnavailable(
                 "no obscura"
             )
         return RawResponse(url, 200, {}, "<html><body>ok</body></html>", "browser")

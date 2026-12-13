@@ -3,7 +3,7 @@ from pathlib import Path
 import pytest
 from typer.testing import CliRunner
 
-from leadforge import cli
+from konnekt import cli
 
 
 def test_verify_refuses_before_opening_csv_without_real_mail_from(monkeypatch) -> None:
@@ -87,7 +87,7 @@ def test_live_walk_refuses_without_operator_inputs(monkeypatch, tmp_path) -> Non
         def __init__(self, *args, **kwargs):
             raise AssertionError("walk must gate before constructing its fetcher")
 
-    # The gate keys off the operator's real input files; `leadforge setup`
+    # The gate keys off the operator's real input files; `konnekt setup`
     # creates companies.csv in a normal checkout, so isolate the paths here.
     monkeypatch.setattr(cli.settings, "input_dir", tmp_path / "input")
     monkeypatch.setattr(cli.settings, "data_dir", tmp_path / "data")
@@ -148,11 +148,11 @@ def test_doctor_reports_legacy_and_duplicate_env_names_without_values(monkeypatc
         return cli.Port25Status.REACHABLE
 
     monkeypatch.setattr(cli, "check_port25_status", reachable_port25)
-    monkeypatch.setattr(cli, "setting_env_name", lambda _field: "LEADFORGE_LLM_API_KEY")
+    monkeypatch.setattr(cli, "setting_env_name", lambda _field: "KONNEKT_LLM_API_KEY")
     monkeypatch.setattr(
         cli,
         "setting_env_names",
-        lambda field: ("LLM_API_KEY", "LEADFORGE_LLM_API_KEY") if field == "llm_api_key" else (),
+        lambda field: ("LLM_API_KEY", "KONNEKT_LLM_API_KEY") if field == "llm_api_key" else (),
     )
     result = CliRunner().invoke(cli.app, ["doctor"])
     assert result.exit_code == 0

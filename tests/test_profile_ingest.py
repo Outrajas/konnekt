@@ -7,15 +7,15 @@ from pathlib import Path
 import pytest
 from typer.testing import CliRunner
 
-from leadforge import cli as cli_mod
-from leadforge.cli import app
-from leadforge.profiles import ensure_schema, get_profile, list_profiles
+from konnekt import cli as cli_mod
+from konnekt.cli import app
+from konnekt.profiles import ensure_schema, get_profile, list_profiles
 
 
 @pytest.fixture
 def isolated_settings(tmp_path, monkeypatch):
     monkeypatch.setattr(cli_mod.settings, "data_dir", tmp_path)
-    db = tmp_path / "cache" / "leadforge.db"
+    db = tmp_path / "cache" / "konnekt.db"
     db.parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(db)
     conn.row_factory = sqlite3.Row
@@ -40,7 +40,7 @@ def test_ingest_without_track_writes_profile_json_only(isolated_settings, sample
     result = runner.invoke(app, ["profile", "ingest", str(sample_resume)])
     assert result.exit_code == 0, result.output
     assert (isolated_settings / "profile.json").exists()
-    conn = sqlite3.connect(isolated_settings / "cache" / "leadforge.db")
+    conn = sqlite3.connect(isolated_settings / "cache" / "konnekt.db")
     conn.row_factory = sqlite3.Row
     profiles = list_profiles(conn)
     conn.close()
@@ -53,7 +53,7 @@ def test_ingest_with_track_persists_row(isolated_settings, sample_resume):
         app, ["profile", "ingest", str(sample_resume), "--track", "ai_ml"]
     )
     assert result.exit_code == 0, result.output
-    conn = sqlite3.connect(isolated_settings / "cache" / "leadforge.db")
+    conn = sqlite3.connect(isolated_settings / "cache" / "konnekt.db")
     conn.row_factory = sqlite3.Row
     p = get_profile(conn, "ai_ml")
     conn.close()
@@ -69,7 +69,7 @@ def test_ingest_with_track_is_idempotent(isolated_settings, sample_resume):
             app, ["profile", "ingest", str(sample_resume), "--track", "swe"]
         )
         assert result.exit_code == 0
-    conn = sqlite3.connect(isolated_settings / "cache" / "leadforge.db")
+    conn = sqlite3.connect(isolated_settings / "cache" / "konnekt.db")
     conn.row_factory = sqlite3.Row
     profiles = list_profiles(conn)
     conn.close()
@@ -83,7 +83,7 @@ def test_ingest_with_track_records_sha256(isolated_settings, sample_resume):
         app, ["profile", "ingest", str(sample_resume), "--track", "swe"]
     )
     assert result.exit_code == 0
-    conn = sqlite3.connect(isolated_settings / "cache" / "leadforge.db")
+    conn = sqlite3.connect(isolated_settings / "cache" / "konnekt.db")
     conn.row_factory = sqlite3.Row
     p = get_profile(conn, "swe")
     conn.close()
@@ -100,7 +100,7 @@ def test_ingest_multiple_tracks(isolated_settings, sample_resume):
             app, ["profile", "ingest", str(sample_resume), "--track", track]
         )
         assert result.exit_code == 0
-    conn = sqlite3.connect(isolated_settings / "cache" / "leadforge.db")
+    conn = sqlite3.connect(isolated_settings / "cache" / "konnekt.db")
     conn.row_factory = sqlite3.Row
     profiles = list_profiles(conn)
     conn.close()
@@ -108,7 +108,7 @@ def test_ingest_multiple_tracks(isolated_settings, sample_resume):
     assert sorted(p.track for p in profiles) == ["ai_ml", "data_analyst", "swe"]
 def test_skill_extraction_uses_word_boundaries():
     """Substring matches should not trigger skills (e.g. 'r' inside 'years')."""
-    from leadforge.stages.profile import extract_profile
+    from konnekt.stages.profile import extract_profile
 
     text = "3 years of experience with Python and SQL."
     profile = extract_profile(text)
@@ -120,7 +120,7 @@ def test_skill_extraction_uses_word_boundaries():
 
 def test_skill_extraction_matches_real_words():
     """Actual skill words should match with word boundaries."""
-    from leadforge.stages.profile import extract_profile
+    from konnekt.stages.profile import extract_profile
 
     text = "Proficient in Python, SQL, AWS, and Kubernetes."
     profile = extract_profile(text)
@@ -132,7 +132,7 @@ def test_skill_extraction_matches_real_words():
 
 def test_skill_extraction_handles_symbols():
     """Skills with symbols (c++, c#, node.js) should still match."""
-    from leadforge.stages.profile import extract_profile
+    from konnekt.stages.profile import extract_profile
 
     text = "Experienced with C++ and Node.js and C#."
     profile = extract_profile(text)
@@ -143,7 +143,7 @@ def test_skill_extraction_handles_symbols():
 
 def test_skill_extraction_does_not_match_go_inside_algorithms():
     """'go' should not match inside 'algorithms'."""
-    from leadforge.stages.profile import extract_profile
+    from konnekt.stages.profile import extract_profile
 
     text = "Designed efficient algorithms for sorting."
     profile = extract_profile(text)

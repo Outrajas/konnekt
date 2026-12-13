@@ -5,9 +5,9 @@ import asyncio
 
 import pytest
 
-from leadforge import cli as cli_mod
-from leadforge.db import connect, init_schema
-from leadforge.stages.draft_e2e import (
+from konnekt import cli as cli_mod
+from konnekt.db import connect, init_schema
+from konnekt.stages.draft_e2e import (
     DraftResponse,
     _verify_evidence,
     _write_draft_file,
@@ -18,7 +18,7 @@ from leadforge.stages.draft_e2e import (
 
 @pytest.fixture
 def settings(tmp_path, monkeypatch):
-    db = tmp_path / "cache" / "leadforge.db"
+    db = tmp_path / "cache" / "konnekt.db"
     db.parent.mkdir(parents=True, exist_ok=True)
     out_dir = tmp_path / "output"
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -30,7 +30,7 @@ def settings(tmp_path, monkeypatch):
         pass
     conn = connect(db)
     init_schema(conn)
-    from leadforge.profiles import ensure_schema as ensure_profiles_schema
+    from konnekt.profiles import ensure_schema as ensure_profiles_schema
     ensure_profiles_schema(conn)
     conn.close()
     return cli_mod.settings
@@ -41,7 +41,7 @@ def seeded(settings):
     """Company, job, person, email_candidate + profile."""
     conn = connect(settings.db_path)
     try:
-        from leadforge.profiles import ensure_schema as _ensure_ps
+        from konnekt.profiles import ensure_schema as _ensure_ps
         _ensure_ps(conn)
         now = "2026-10-28T00:00:00Z"
         conn.execute(
@@ -148,7 +148,7 @@ def test_llm_draft(settings, seeded):
 
 
 def test_llm_not_configured_propagates(settings, seeded):
-    from leadforge.llm import LLMNotConfigured
+    from konnekt.llm import LLMNotConfigured
     row = _fetch_person_job(settings, seeded["person_id"])
     person = dict(row)
     fake = _FakeLLM(LLMNotConfigured("no api key"))

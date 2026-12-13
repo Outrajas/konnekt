@@ -14,7 +14,7 @@ from pathlib import Path
 _repo = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(_repo / "src"))
 
-from leadforge.db import MIGRATIONS, connect, init_schema, schema_version  # noqa: E402
+from konnekt.db import MIGRATIONS, connect, init_schema, schema_version  # noqa: E402
 
 _REQUIRED_JOB_COLUMNS = (
     "id", "company_id", "title", "url", "location", "employment_type",

@@ -3,10 +3,10 @@ from pathlib import Path
 
 from typer.testing import CliRunner
 
-from leadforge import cli
-from leadforge.config import Settings
-from leadforge.db import connect, init_schema
-from leadforge.stages.import_pages import (
+from konnekt import cli
+from konnekt.config import Settings
+from konnekt.db import connect, init_schema
+from konnekt.stages.import_pages import (
     parse_saved_page,
     parse_saved_page_with_llm,
     persist_import,
@@ -261,7 +261,7 @@ def test_cli_dry_run_is_offline_and_delete_after_removes_imported_files(
 ) -> None:
     from typer.testing import CliRunner
 
-    from leadforge import cli
+    from konnekt import cli
 
     saved = tmp_path / "input" / "saved_pages"
     saved.mkdir(parents=True)

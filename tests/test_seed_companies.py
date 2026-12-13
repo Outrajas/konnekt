@@ -2,8 +2,8 @@ import asyncio
 import hashlib
 import sqlite3
 
-from leadforge.config import Settings
-from leadforge.stages.seed_companies import (
+from konnekt.config import Settings
+from konnekt.stages.seed_companies import (
     SeedCompany,
     _explicit_location,
     _prefer_early_stage,
@@ -111,7 +111,7 @@ def test_from_cache_reads_db_read_only_and_writes_only_replay_database(tmp_path)
     pages.mkdir(parents=True)
     html_path = pages / "fictional.html"
     html_path.write_text(FICTIONAL_YC, encoding="utf-8")
-    db = cache / "leadforge.db"
+    db = cache / "konnekt.db"
     conn = sqlite3.connect(db)
     conn.execute(
         "CREATE TABLE page (id INTEGER PRIMARY KEY, url TEXT, host TEXT, status_code INTEGER, "

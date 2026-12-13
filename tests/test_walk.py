@@ -3,18 +3,18 @@ from pathlib import Path
 import pytest
 from typer.testing import CliRunner
 
-from leadforge.cli import app
-from leadforge.llm.client import LLMNotConfigured
-from leadforge.llm.schemas import NextLink, PageExtraction, PersonMention
-from leadforge.models import (
+from konnekt.cli import app
+from konnekt.llm.client import LLMNotConfigured
+from konnekt.llm.schemas import NextLink, PageExtraction, PersonMention
+from konnekt.models import (
     Contact,
     EmailCandidate,
     VerificationMethod,
     VerificationVerdict,
 )
-from leadforge.stages.replay import ReplayFetcher
-from leadforge.stages.walk import WalkBudget, WalkPage, walk_person
-from leadforge.web.extract import Link
+from konnekt.stages.replay import ReplayFetcher
+from konnekt.stages.walk import WalkBudget, WalkPage, walk_person
+from konnekt.web.extract import Link
 
 CONTACT = Contact(
     first_name="Jane", last_name="Doe", domain="acme.invalid", title="Engineering Manager"
@@ -388,7 +388,7 @@ def test_replay_manifest_rejects_path_escape(tmp_path) -> None:
 
 
 def test_walk_cli_replay_mode_runs_offline_and_persists_result(monkeypatch) -> None:
-    import leadforge.cli as cli
+    import konnekt.cli as cli
 
     persisted = []
     monkeypatch.setattr(

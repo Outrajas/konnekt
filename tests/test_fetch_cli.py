@@ -2,7 +2,7 @@ from types import SimpleNamespace
 
 from typer.testing import CliRunner
 
-from leadforge import cli
+from konnekt import cli
 
 
 def test_fetch_prints_final_metadata_and_empty_text(monkeypatch):

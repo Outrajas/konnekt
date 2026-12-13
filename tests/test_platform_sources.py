@@ -4,10 +4,10 @@ from __future__ import annotations
 
 from types import SimpleNamespace
 
-from leadforge.sources.glassdoor import parse_glassdoor
-from leadforge.sources.indeed import parse_indeed
-from leadforge.sources.linkedin import parse_linkedin, search_urls
-from leadforge.sources.platforms import (
+from konnekt.sources.glassdoor import parse_glassdoor
+from konnekt.sources.indeed import parse_indeed
+from konnekt.sources.linkedin import parse_linkedin, search_urls
+from konnekt.sources.platforms import (
     fetch_platform,
     job_postings_from_jsonld,
 )
@@ -110,7 +110,7 @@ async def test_fetch_platform_uses_tier_one_without_browser() -> None:
 
 
 async def test_fetch_platform_falls_back_to_http_when_browser_tier_fails() -> None:
-    from leadforge.web.errors import TierUnavailable
+    from konnekt.web.errors import TierUnavailable
 
     class _Flaky(_Fetcher):
         async def fetch(self, url, **kwargs):

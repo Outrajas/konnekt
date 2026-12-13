@@ -14,7 +14,7 @@ from pathlib import Path
 _repo = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(_repo / "src"))
 
-from leadforge.job_intel import extract_salary, extract_tech_stack  # noqa: E402
+from konnekt.job_intel import extract_salary, extract_tech_stack  # noqa: E402
 
 _REQUIRED_COLUMNS = (
     "salary_min", "salary_max", "salary_currency", "salary_period",
@@ -41,9 +41,9 @@ def main() -> int:
     except Exception as exc:
         failures.append(f"module import error: {type(exc).__name__}: {exc}")
 
-    db = Path("data/cache/leadforge.db")
+    db = Path("data/cache/konnekt.db")
     if not db.exists():
-        print("SKIP: no database (run 'leadforge init-db' then scripts/migrate_job_intel.py)")
+        print("SKIP: no database (run 'konnekt init-db' then scripts/migrate_job_intel.py)")
         if failures:
             for f in failures:
                 print(f"FAIL: {f}")

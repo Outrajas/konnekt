@@ -12,11 +12,11 @@ from urllib.parse import urlsplit
 from rich.console import Console
 from rich.table import Table
 
-from leadforge.config import Settings
-from leadforge.web.detect import classify_response
-from leadforge.web.errors import Blocked, FetchError
-from leadforge.web.fetcher import Fetcher
-from leadforge.web.policy import DomainPolicy
+from konnekt.config import Settings
+from konnekt.web.detect import classify_response
+from konnekt.web.errors import Blocked, FetchError
+from konnekt.web.fetcher import Fetcher
+from konnekt.web.policy import DomainPolicy
 
 
 @dataclass(frozen=True)

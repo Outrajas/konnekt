@@ -5,7 +5,7 @@ import asyncio
 
 import pytest
 
-from leadforge.sources.people_agent import (
+from konnekt.sources.people_agent import (
     AgentDecision,
     AgentRunResult,
     DecisionPerson,
@@ -35,7 +35,7 @@ class _FakeFetcher:
         self.calls.append(url)
         if url in self.pages:
             return _FakeResponse(self.pages[url])
-        from leadforge.web.errors import FetchError
+        from konnekt.web.errors import FetchError
         raise FetchError(f"not found: {url}")
 
 
@@ -237,7 +237,7 @@ def test_agent_handles_fetch_error():
 def test_agent_handles_llm_output_error():
     pages = {"https://acme.test/team": "<p>x</p>"}
     fetcher = _FakeFetcher(pages)
-    from leadforge.llm import LLMOutputError
+    from konnekt.llm import LLMOutputError
     llm = _FakeLLM([LLMOutputError("bad json after repair")])
     result = asyncio.run(
         find_people_agentic(
@@ -250,7 +250,7 @@ def test_agent_handles_llm_output_error():
 def test_agent_handles_llm_not_configured():
     pages = {"https://acme.test/team": "<p>x</p>"}
     fetcher = _FakeFetcher(pages)
-    from leadforge.llm import LLMNotConfigured
+    from konnekt.llm import LLMNotConfigured
     llm = _FakeLLM([LLMNotConfigured("no api key")])
     result = asyncio.run(
         find_people_agentic(

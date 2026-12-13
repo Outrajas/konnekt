@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import asyncio
 
-from leadforge.sources.people import (
+from konnekt.sources.people import (
     TEAM_PATHS,
     extract_people,
     person_domain_from_wellfound,
@@ -137,7 +137,7 @@ class _FakeFetcher:
         self.calls.append(url)
         if url in self.pages:
             return _FakeResponse(self.pages[url])
-        from leadforge.web.errors import FetchError
+        from konnekt.web.errors import FetchError
 
         raise FetchError(f"not found: {url}")
 

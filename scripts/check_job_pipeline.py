@@ -8,13 +8,13 @@ from pathlib import Path
 _repo = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(_repo / "src"))
 
-from leadforge.config import Settings  # noqa: E402
-from leadforge.job_enrich import enrich_job_row  # noqa: E402
-from leadforge.job_persist import persist_jobs  # noqa: E402
-from leadforge.job_reputation import (  # noqa: E402
+from konnekt.config import Settings  # noqa: E402
+from konnekt.job_enrich import enrich_job_row  # noqa: E402
+from konnekt.job_persist import persist_jobs  # noqa: E402
+from konnekt.job_reputation import (  # noqa: E402
     compute_company_reputation,
 )
-from leadforge.models import Job  # noqa: E402
+from konnekt.models import Job  # noqa: E402
 
 
 def main() -> int:
@@ -23,7 +23,7 @@ def main() -> int:
         td_path = Path(td)
         settings = Settings(data_dir=td_path)
         try:
-            settings = settings.model_copy(update={"db_path": td_path / "cache" / "leadforge.db"})
+            settings = settings.model_copy(update={"db_path": td_path / "cache" / "konnekt.db"})
         except Exception:
             pass
 
@@ -77,7 +77,7 @@ def main() -> int:
                 failures.append(f"missing known-ats signal: {rep.signals}")
 
         # Verify salary was actually extracted
-        from leadforge.db import connect
+        from konnekt.db import connect
         conn = connect(settings.db_path)
         try:
             row = conn.execute("SELECT * FROM job WHERE url='https://acme.test/j/1'").fetchone()

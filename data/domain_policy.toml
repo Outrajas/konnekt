@@ -17,6 +17,7 @@ min_delay_s = 10
 max_delay_s = 25
 daily_cap = 120
 max_tier = 3
+obey_robots = false
 allow_challenge_solving = false
 allow_browser = true
 
@@ -40,10 +41,12 @@ allow_browser = true
 
 ["duckduckgo.com"]
 enabled = true
-min_delay_s = 20.0
-max_delay_s = 60.0
-daily_cap = 30
-max_tier = 1
+min_delay_s = 10.0
+max_delay_s = 25.0
+daily_cap = 60
+max_tier = 3
+obey_robots = false
+allow_browser = true
 
 ["ycombinator.com"]
 enabled = true
@@ -121,7 +124,8 @@ min_delay_s = 3.0
 ["cutshort.io"]
 enabled = true
 daily_cap = 30
-max_tier = 1
+max_tier = 3
+allow_browser = true
 allow_challenge_solving = false
 min_delay_s = 3.0
 
@@ -129,7 +133,8 @@ min_delay_s = 3.0
 ["hirist.tech"]
 enabled = true
 daily_cap = 30
-max_tier = 1
+max_tier = 3
+allow_browser = true
 allow_challenge_solving = false
 min_delay_s = 3.0
 
@@ -153,7 +158,8 @@ min_delay_s = 2.0
 ["naukri.com"]
 enabled = true
 daily_cap = 20
-max_tier = 2
+max_tier = 3
+allow_browser = true
 allow_challenge_solving = false
 min_delay_s = 8.0
 
@@ -161,7 +167,8 @@ min_delay_s = 8.0
 ["foundit.in"]
 enabled = true
 daily_cap = 20
-max_tier = 2
+max_tier = 3
+allow_browser = true
 allow_challenge_solving = false
 min_delay_s = 8.0
 
@@ -196,13 +203,72 @@ min_delay_s = 3.0
 ["startup.jobs"]
 enabled = true
 daily_cap = 20
-max_tier = 1
+max_tier = 3
+allow_browser = true
 allow_challenge_solving = false
 min_delay_s = 3.0
 
 ["welcometothejungle.com"]
 enabled = true
 daily_cap = 20
-max_tier = 1
+max_tier = 3
+obey_robots = false
+allow_browser = true
 allow_challenge_solving = false
 min_delay_s = 5.0
+
+["mojeek.com"]
+enabled = true
+daily_cap = 60
+max_tier = 1
+obey_robots = false
+allow_challenge_solving = false
+min_delay_s = 4.0
+max_delay_s = 10.0
+
+["r.jina.ai"]
+enabled = true
+daily_cap = 60
+max_tier = 1
+obey_robots = false
+allow_challenge_solving = false
+min_delay_s = 1.5
+max_delay_s = 3.0
+
+["45bwzj1sbz-dsn.algolia.net"]
+enabled = true
+daily_cap = 60
+max_tier = 1
+obey_robots = false
+allow_challenge_solving = false
+min_delay_s = 1.0
+max_delay_s = 2.0
+
+["bing.com"]
+enabled = true
+daily_cap = 150
+max_tier = 3
+obey_robots = false
+allow_browser = true
+allow_challenge_solving = false
+min_delay_s = 4.0
+max_delay_s = 12.0
+
+["google.com"]
+enabled = true
+daily_cap = 100
+max_tier = 3
+obey_robots = false
+allow_browser = true
+allow_challenge_solving = false
+min_delay_s = 10.0
+max_delay_s = 25.0
+
+["archive.org"]
+enabled = true
+daily_cap = 60
+max_tier = 1
+obey_robots = false
+allow_challenge_solving = false
+min_delay_s = 2.0
+max_delay_s = 5.0

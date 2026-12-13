@@ -2,9 +2,9 @@ from __future__ import annotations
 
 import asyncio
 
-from leadforge.db import connect, init_schema
-from leadforge.models import SearchHit
-from leadforge.stages.research import ResearchBudget, research_company
+from konnekt.db import connect, init_schema
+from konnekt.models import SearchHit
+from konnekt.stages.research import ResearchBudget, research_company
 
 
 class FakeSearch:
@@ -33,13 +33,13 @@ class FakeFetcher:
 
 
 def test_research_persists_trajectory_and_email(tmp_path, monkeypatch):
-    db = tmp_path / "cache" / "leadforge.db"
+    db = tmp_path / "cache" / "konnekt.db"
     settings = type("Settings", (), {"db_path": db, "searxng_base_url": None})()
     conn = connect(db)
     init_schema(conn)
     conn.close()
 
-    import leadforge.stages.research as research
+    import konnekt.stages.research as research
 
     monkeypatch.setattr(research, "_provider", lambda settings, fetcher: ("fake", FakeSearch()))
     result = asyncio.run(
@@ -74,13 +74,13 @@ def test_research_persists_trajectory_and_email(tmp_path, monkeypatch):
 
 
 def test_research_progress_reports_live_trajectory(tmp_path, monkeypatch):
-    db = tmp_path / "cache" / "leadforge.db"
+    db = tmp_path / "cache" / "konnekt.db"
     settings = type("Settings", (), {"db_path": db, "searxng_base_url": None})()
     conn = connect(db)
     init_schema(conn)
     conn.close()
 
-    import leadforge.stages.research as research
+    import konnekt.stages.research as research
 
     monkeypatch.setattr(research, "_provider", lambda settings, fetcher: ("fake", FakeSearch()))
     events: list[str] = []
@@ -105,7 +105,7 @@ def test_research_progress_reports_live_trajectory(tmp_path, monkeypatch):
 
 
 def test_research_dry_run_does_not_network_or_write(tmp_path):
-    db = tmp_path / "cache" / "leadforge.db"
+    db = tmp_path / "cache" / "konnekt.db"
     settings = type("Settings", (), {"db_path": db, "searxng_base_url": None})()
 
     class NoNetworkFetcher:

@@ -29,7 +29,7 @@ httpx==0.28.1
 idna==3.20
 iniconfig==2.3.1
 jusText==3.0.2
--e git+https://github.com/Outrajas/majdoori.git@9b656c97b1238411dc2b85c86b0ebc30045dfc47#egg=leadforge
+-e git+https://github.com/Outrajas/majdoori.git@9b656c97b1238411dc2b85c86b0ebc30045dfc47#egg=konnekt
 librt==0.16.0
 lxml==6.1.3
 lxml_html_clean==0.4.5

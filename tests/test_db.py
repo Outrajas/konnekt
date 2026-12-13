@@ -2,8 +2,8 @@ import sqlite3
 
 import pytest
 
-from leadforge.db import MIGRATIONS, connect, init_schema, schema_version
-from leadforge.repo import (
+from konnekt.db import MIGRATIONS, connect, init_schema, schema_version
+from konnekt.repo import (
     add_candidate,
     add_evidence,
     add_job,

@@ -87,7 +87,7 @@ async def main() -> int:
     args = parser.parse_args()
 
     print("fetching public lists ...")
-    async with httpx.AsyncClient(headers={"User-Agent": "leadforge-proxy-harvest/1.0"}) as client:
+    async with httpx.AsyncClient(headers={"User-Agent": "konnekt-proxy-harvest/1.0"}) as client:
         lists = await asyncio.gather(*(fetch_list(client, url) for url in SOURCES))
 
     candidates = sorted({entry for chunk in lists for entry in chunk})

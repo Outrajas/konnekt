@@ -4,7 +4,7 @@ Single cumulative pipeline check -- runs the entire timeline.
 
 Checks (12):
    1. python
-   2. leadforge CLI
+   2. konnekt CLI
    3. imports
    4. SMTP config
    5. .env.example present
@@ -54,7 +54,7 @@ if (-not (Test-Path "pyproject.toml")) {
 }
 
 $py = ".\.venv\Scripts\python.exe"
-$lf = ".\.venv\Scripts\leadforge.exe"
+$lf = ".\.venv\Scripts\konnekt.exe"
 
 Write-Host ""
 Write-Host "=== konnekt pipeline check ===" -ForegroundColor Cyan
@@ -72,12 +72,12 @@ if (Test-Path $py) {
     exit 1
 }
 
-# 2. leadforge CLI
-if (Test-Path $lf) { Add-Check "leadforge CLI" $true "" }
-else              { Add-Check "leadforge CLI" $false "not installed" }
+# 2. konnekt CLI
+if (Test-Path $lf) { Add-Check "konnekt CLI" $true "" }
+else              { Add-Check "konnekt CLI" $false "not installed" }
 
 # 3. Imports
-$imports = & $py -c "import sys; sys.path.insert(0,'src'); import importlib.util; mods=['leadforge','leadforge.cli','leadforge.config','leadforge.models','leadforge.db','leadforge.pipeline','leadforge.profiles','leadforge.web.fetcher','leadforge.web.policy','leadforge.tools.smtp_verify','leadforge.tools.email_patterns','leadforge.llm.client']; miss=[m for m in mods if importlib.util.find_spec(m) is None]; print('OK' if not miss else 'MISS:'+','.join(miss))" 2>&1
+$imports = & $py -c "import sys; sys.path.insert(0,'src'); import importlib.util; mods=['konnekt','konnekt.cli','konnekt.config','konnekt.models','konnekt.db','konnekt.pipeline','konnekt.profiles','konnekt.web.fetcher','konnekt.web.policy','konnekt.tools.smtp_verify','konnekt.tools.email_patterns','konnekt.llm.client']; miss=[m for m in mods if importlib.util.find_spec(m) is None]; print('OK' if not miss else 'MISS:'+','.join(miss))" 2>&1
 $importsStr = ($imports | Out-String).Trim()
 if ($importsStr -like "OK*") { Add-Check "imports" $true "" }
 else                         { Add-Check "imports" $false $importsStr }
@@ -87,7 +87,7 @@ $envOk = $false; $envDetail = "no .env"
 if (Test-Path ".env") {
     $mode = ""
     foreach ($ln in [System.IO.File]::ReadAllLines((Join-Path $PWD ".env"))) {
-        if ($ln -match '^\s*(LEADFORGE_)?SMTP_VERIFY_MODE\s*=\s*(.+)$') {
+        if ($ln -match '^\s*(KONNEKT_)?SMTP_VERIFY_MODE\s*=\s*(.+)$') {
             $mode = $Matches[2].Trim().Trim('"').Trim("'")
         }
     }
@@ -134,7 +134,7 @@ if (-not $Quick) {
     }
 
     # 8. mypy
-    $mypyOut = & $py -m mypy src/leadforge 2>&1 | Out-String
+    $mypyOut = & $py -m mypy src/konnekt 2>&1 | Out-String
     if ($LASTEXITCODE -eq 0) { Add-Check "mypy" $true "" }
     else                     { Add-Check "mypy" $false "type issues (non-blocking)" }
 
@@ -322,7 +322,7 @@ if (-not $Quick) {
         }
     }
     # 24. board parsers (5 new + wellfound)
-    $boardImports = "import sys; sys.path.insert(0,'src'); from leadforge.sources.instahyre import fetch_instahyre_jobs; from leadforge.sources.remotive import fetch_remotive_jobs; from leadforge.sources.remoteok import fetch_remoteok_jobs; from leadforge.sources.himalayas import fetch_himalayas_jobs; from leadforge.sources.unstop import fetch_unstop_jobs; print('OK')"
+    $boardImports = "import sys; sys.path.insert(0,'src'); from konnekt.sources.instahyre import fetch_instahyre_jobs; from konnekt.sources.remotive import fetch_remotive_jobs; from konnekt.sources.remoteok import fetch_remoteok_jobs; from konnekt.sources.himalayas import fetch_himalayas_jobs; from konnekt.sources.unstop import fetch_unstop_jobs; print('OK')"
     $bImpOut = (& $py -c $boardImports 2>&1 | Out-String).Trim()
     if ($bImpOut -like "OK*") {
         Add-Check "board parsers" $true "5 modules importable"

@@ -1,7 +1,7 @@
 #requires -Version 5.1
 <#
 .SYNOPSIS
-    Live end-to-end run of leadforge with the Tier-3 headed browser.
+    Live end-to-end run of konnekt with the Tier-3 headed browser.
 
 .DESCRIPTION
     Turns the browser tier on for this PowerShell session only, then runs the
@@ -43,19 +43,19 @@ $ErrorActionPreference = "Stop"
 $repo = Split-Path -Parent $PSScriptRoot
 Set-Location $repo
 
-$exe = Join-Path $repo ".venv\Scripts\leadforge.exe"
+$exe = Join-Path $repo ".venv\Scripts\konnekt.exe"
 if (-not (Test-Path $exe)) {
-    throw "leadforge.exe not found at $exe - create .venv and 'pip install -e .[dev]' first."
+    throw "konnekt.exe not found at $exe - create .venv and 'pip install -e .[dev]' first."
 }
 
 # Tier 3 is opt-in per process; this scopes it to this window only.
-$env:LEADFORGE_BROWSER_ENABLED = "true"
+$env:KONNEKT_BROWSER_ENABLED = "true"
 
-Write-Host "=== leadforge live run ===" -ForegroundColor Cyan
+Write-Host "=== konnekt live run ===" -ForegroundColor Cyan
 Write-Host "repo:    $repo"
 Write-Host "profile: $Profile"
 Write-Host "boards:  $($Boards -join ', ')"
-Write-Host "browser: $env:LEADFORGE_BROWSER_ENABLED (headed profile in data/browser-profile)"
+Write-Host "browser: $env:KONNEKT_BROWSER_ENABLED (headed profile in data/browser-profile)"
 Write-Host "dry-run: $([bool]$DryRun)"
 Write-Host ""
 

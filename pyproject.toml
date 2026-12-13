@@ -1,5 +1,5 @@
 [project]
-name = "leadforge"
+name = "konnekt"
 version = "0.1.0"
 description = "Self-hosted email enrichment pipeline for job-search outreach"
 requires-python = ">=3.12,<3.13"
@@ -31,16 +31,18 @@ dev = [
 ]
 fast = ["scrapling[fetchers]>=0.4"]
 browser = ["playwright>=1.45"]
+search = ["ddgs>=9.0"]
+crawl4ai = ["crawl4ai>=0.4"]
 
 [project.scripts]
-leadforge = "leadforge.cli:app"
+konnekt = "konnekt.cli:app"
 
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/leadforge"]
+packages = ["src/konnekt"]
 
 [tool.ruff]
 line-length = 100

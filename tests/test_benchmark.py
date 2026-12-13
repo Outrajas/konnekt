@@ -1,6 +1,6 @@
 import asyncio
 
-from leadforge.config import Settings
+from konnekt.config import Settings
 from scripts.benchmark_tiers import benchmark, read_domains
 
 

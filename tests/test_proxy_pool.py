@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from leadforge.web.proxy import ProxyPool, parse_proxy
+from konnekt.web.proxy import ProxyPool, parse_proxy
 
 
 def _pool(*entries: str, cooldown: int = 2) -> ProxyPool:

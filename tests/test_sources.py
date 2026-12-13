@@ -1,25 +1,25 @@
 import re
 from pathlib import Path
 
-from leadforge.models import Job, OperatorProfile
-from leadforge.sources.ats import (
+from konnekt.models import Job, OperatorProfile
+from konnekt.sources.ats import (
     detect_ats_link,
     parse_ashby,
     parse_greenhouse,
     parse_lever,
 )
-from leadforge.sources.careers import is_js_shell, parse_careers_page
-from leadforge.sources.hn import hiring_comments, parse_hiring_comment
-from leadforge.sources.search import (
+from konnekt.sources.careers import is_js_shell, parse_careers_page
+from konnekt.sources.hn import hiring_comments, parse_hiring_comment
+from konnekt.sources.search import (
     ReplaySearchProvider,
     SearxngProvider,
     dedupe_people,
     parse_person_snippet,
 )
-from leadforge.stages.discovery import CompanyInput, discover_company_jobs
-from leadforge.stages.matching import match_job
-from leadforge.stages.profile import extract_profile
-from leadforge.web.errors import Blocked
+from konnekt.stages.discovery import CompanyInput, discover_company_jobs
+from konnekt.stages.matching import match_job
+from konnekt.stages.profile import extract_profile
+from konnekt.web.errors import Blocked
 
 FIXTURES = Path(__file__).parent / "fixtures" / "sources" / "phase13"
 

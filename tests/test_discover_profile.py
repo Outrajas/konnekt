@@ -9,15 +9,15 @@ import pytest
 import typer
 from typer.testing import CliRunner
 
-from leadforge import cli as cli_mod
-from leadforge.cli import _load_profile_for_discover, app
-from leadforge.profiles import Profile, ensure_schema, upsert_profile
+from konnekt import cli as cli_mod
+from konnekt.cli import _load_profile_for_discover, app
+from konnekt.profiles import Profile, ensure_schema, upsert_profile
 
 
 @pytest.fixture
 def isolated_settings(tmp_path, monkeypatch):
     monkeypatch.setattr(cli_mod.settings, "data_dir", tmp_path)
-    db = tmp_path / "cache" / "leadforge.db"
+    db = tmp_path / "cache" / "konnekt.db"
     db.parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(db)
     conn.row_factory = sqlite3.Row
@@ -56,7 +56,7 @@ def test_discover_dry_run_without_profile_does_not_mention_profile(
 
 
 def test_load_profile_from_db(isolated_settings):
-    conn = sqlite3.connect(isolated_settings / "cache" / "leadforge.db")
+    conn = sqlite3.connect(isolated_settings / "cache" / "konnekt.db")
     conn.row_factory = sqlite3.Row
     upsert_profile(
         conn,
@@ -77,7 +77,7 @@ def test_load_profile_from_db(isolated_settings):
 
 
 def test_load_profile_by_track_alias(isolated_settings):
-    conn = sqlite3.connect(isolated_settings / "cache" / "leadforge.db")
+    conn = sqlite3.connect(isolated_settings / "cache" / "konnekt.db")
     conn.row_factory = sqlite3.Row
     upsert_profile(
         conn,

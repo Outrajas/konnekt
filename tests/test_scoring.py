@@ -1,13 +1,13 @@
 import pytest
 
-from leadforge.config import Settings
-from leadforge.models import (
+from konnekt.config import Settings
+from konnekt.models import (
     Contact,
     EmailCandidate,
     VerificationMethod,
     VerificationVerdict,
 )
-from leadforge.scoring import evidence_tier, is_sendable, score
+from konnekt.scoring import evidence_tier, is_sendable, score
 
 
 def candidate(**overrides) -> EmailCandidate:

@@ -2,9 +2,9 @@ import json
 
 from typer.testing import CliRunner
 
-from leadforge import cli
-from leadforge.config import Settings
-from leadforge.web.errors import Blocked
+from konnekt import cli
+from konnekt.config import Settings
+from konnekt.web.errors import Blocked
 
 
 def _settings(tmp_path):
@@ -14,7 +14,7 @@ def _settings(tmp_path):
         input_dir=tmp_path / "data" / "input",
         output_dir=tmp_path / "data" / "output",
         cache_dir=tmp_path / "data" / "cache",
-        db_path=tmp_path / "data" / "cache" / "leadforge.db",
+        db_path=tmp_path / "data" / "cache" / "konnekt.db",
     )
     settings.input_dir.mkdir(parents=True)
     settings.cache_dir.mkdir(parents=True, exist_ok=True)

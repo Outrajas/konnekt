@@ -14,13 +14,13 @@ from pathlib import Path
 _repo = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(_repo / "src"))
 
-from leadforge.profiles import DEPENDENT_TABLES, list_profiles  # noqa: E402
+from konnekt.profiles import DEPENDENT_TABLES, list_profiles  # noqa: E402
 
 
 def main() -> int:
-    db_path = Path("data/cache/leadforge.db")
+    db_path = Path("data/cache/konnekt.db")
     if not db_path.exists():
-        print("SKIP: no database (run 'leadforge init-db')")
+        print("SKIP: no database (run 'konnekt init-db')")
         return 0
 
     conn = sqlite3.connect(db_path)

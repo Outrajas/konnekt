@@ -10,11 +10,11 @@ from pathlib import Path
 _repo = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(_repo / "src"))
 
-from leadforge.db import connect, init_schema, schema_version  # noqa: E402
+from konnekt.db import connect, init_schema, schema_version  # noqa: E402
 
 
 def main() -> int:
-    db = Path("data/cache/leadforge.db")
+    db = Path("data/cache/konnekt.db")
     if not db.exists():
         print(f"database not found: {db}", file=sys.stderr)
         return 1

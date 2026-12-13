@@ -3,20 +3,20 @@ from __future__ import annotations
 
 import pytest
 
-from leadforge import cli as cli_mod
-from leadforge.db import connect
-from leadforge.job_persist import persist_jobs
-from leadforge.job_reputation import (
+from konnekt import cli as cli_mod
+from konnekt.db import connect
+from konnekt.job_persist import persist_jobs
+from konnekt.job_reputation import (
     _REPUTATION_THRESHOLD,
     compute_company_reputation,
     is_acceptable,
 )
-from leadforge.models import Job
+from konnekt.models import Job
 
 
 @pytest.fixture
 def settings(tmp_path, monkeypatch):
-    db = tmp_path / "cache" / "leadforge.db"
+    db = tmp_path / "cache" / "konnekt.db"
     db.parent.mkdir(parents=True, exist_ok=True)
     monkeypatch.setattr(cli_mod.settings, "data_dir", tmp_path)
     try:
