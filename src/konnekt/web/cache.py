@@ -5,7 +5,7 @@ from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from konnekt import clock
 from konnekt.config import Settings
-from konnekt.db import connect
+from konnekt.db import connect, init_schema
 from konnekt.web import FetchResult
 
 TRACKING_PREFIXES = ("utm_",)
@@ -36,6 +36,7 @@ class PageCache:
         key = self.key(url)
         conn = connect(self.settings.db_path)
         try:
+            init_schema(conn)
             row = conn.execute("SELECT * FROM page WHERE url_hash=?", (key,)).fetchone()
         finally:
             conn.close()
@@ -66,6 +67,7 @@ class PageCache:
         path.write_text(result.html, encoding="utf-8")
         conn = connect(self.settings.db_path)
         try:
+            init_schema(conn)
             conn.execute(
                 """INSERT INTO page(url,url_hash,host,tier,status_code,blocked,fetched_at,
                    expires_at,body_path) VALUES(?,?,?,?,?,?,?,?,?)

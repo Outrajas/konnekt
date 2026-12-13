@@ -14,6 +14,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from konnekt.config import Settings
+from konnekt.db import connect, init_schema
 
 # A starting point, not a target list: India-heavy AI/ML and product companies
 # with domains that resolve. The operator is expected to edit this file.
@@ -166,6 +167,12 @@ def run_setup(
     for directory in (settings.data_dir, settings.input_dir, settings.output_dir,
                       settings.cache_dir):
         directory.mkdir(parents=True, exist_ok=True)
+
+    conn = connect(settings.db_path)
+    try:
+        init_schema(conn)
+    finally:
+        conn.close()
 
     if report.created_env:
         report.notes.append(
