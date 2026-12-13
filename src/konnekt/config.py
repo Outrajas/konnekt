@@ -169,7 +169,7 @@ class Settings(BaseSettings):
         validation_alias=AliasChoices("LLM_LOCAL_BASE_URL", "KONNEKT_LLM_LOCAL_BASE_URL"),
     )
     llm_local_model: str = Field(
-        default="llama3.2:3b",
+        default="qwen3.5:4b",
         validation_alias=AliasChoices("LLM_LOCAL_MODEL", "KONNEKT_LLM_LOCAL_MODEL"),
     )
     llm_local_timeout_s: float = Field(

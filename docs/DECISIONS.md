@@ -69,7 +69,9 @@
 ### Ordering
 1. **Local first.** Every stage (draft, research, people walk, `job_intel`) calls the
    local Ollama model at `KONNEKT_LLM_LOCAL_BASE_URL` with model
-   `KONNEKT_LLM_LOCAL_MODEL` (default: `llama3.2:3b`).
+   `KONNEKT_LLM_LOCAL_MODEL` (default: `qwen3.5:4b`; Qwen 2.5 / Qwen 3.5 family
+   standard, reusing the already-installed local Ollama models rather than pulling
+   additional models).
 2. **Remote accelerator, under daily limit only.** If
    `KONNEKT_LLM_REMOTE_ENABLED=true` and the day's remote quota is not yet
    exhausted, the client may use the remote model (`KONNEKT_LLM_MODEL`, currently
@@ -84,9 +86,10 @@
    Ollama only. Any new provider requires a `DECISIONS.md` amendment.
 
 ### Model names
-- **Local llama 3b** is `llama3.2:3b` (assumed installed; `ollama pull llama3.2:3b`
-  if missing). This is the fallback that must always work. It is NOT the retired
-  Groq model `llama-3.1-8b-instant` — that name was a `.env` misconfiguration.
+- **Local Qwen standard (2.5 / 3.5 family)** uses the already-installed local
+  models (`qwen3.5:2b` fast, `qwen3.5:4b` default/reasoning fallback, and
+  `qwen2.5` where configured in tests/environments). Do not auto-pull extra
+  Ollama models; `llama-3.1-8b-instant` was a retired Groq model in `.env`.
 - **Local draft model** is `KONNEKT_LLM_DRAFT_MODEL` (e.g. `Qwythos-9B`) — pin per
   role via `_local_model_sequence()`; do not let rotation override the pinned role
   model (fix already in `914ecf5`).

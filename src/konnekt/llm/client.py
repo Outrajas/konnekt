@@ -140,9 +140,9 @@ class LLMClient:
         return None
 
     def _local_model_sequence(self, role: str) -> list[str]:
-        default_local = getattr(self.settings, "llm_local_model", "llama3.2:3b") or "llama3.2:3b"
+        default_local = getattr(self.settings, "llm_local_model", "qwen3.5:4b") or "qwen3.5:4b"
         if role == "ping":
-            return [default_local]
+            return [self.settings.llm_fast_model or default_local]
         fast = self.settings.llm_fast_model
         reasoning = self.settings.llm_reasoning_model
         drafting = self.settings.llm_draft_model

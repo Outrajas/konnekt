@@ -192,14 +192,14 @@ def test_local_model_sequence_prefers_explicit_role_model(tmp_path) -> None:
     s = make_settings(tmp_path).model_copy(
         update={
             "llm_model": "cloud-model",
-            "llm_local_model": "llama3.2:3b",
+            "llm_local_model": "qwen3.5:4b",
             "llm_draft_model": "local-draft-gguf",
             "llm_rotate": False,
         }
     )
     client = LLMClient(s)
     assert client._local_model_sequence("drafting") == ["local-draft-gguf"]
-    assert client._local_model_sequence("reasoning") == ["llama3.2:3b"]
+    assert client._local_model_sequence("reasoning") == ["qwen3.5:4b"]
 
 
 @pytest.mark.asyncio
@@ -207,7 +207,7 @@ async def test_remote_exhaustion_switches_to_local_in_perpetuity(tmp_path) -> No
     s = make_settings(tmp_path).model_copy(
         update={
             "llm_local_base_url": "http://127.0.0.1:11434",
-            "llm_local_model": "llama3.2:3b",
+            "llm_local_model": "qwen3.5:4b",
             "llm_remote_enabled": True,
             "llm_switch_on_limit": True,
             "llm_daily_cap": 1,
@@ -262,7 +262,7 @@ async def test_remote_disabled_uses_local_only(tmp_path) -> None:
     s = make_settings(tmp_path).model_copy(
         update={
             "llm_local_base_url": "http://127.0.0.1:11434",
-            "llm_local_model": "llama3.2:3b",
+            "llm_local_model": "qwen3.5:4b",
             "llm_remote_enabled": False,
         }
     )
@@ -283,7 +283,7 @@ async def test_local_timeout_retries_local_never_remote(tmp_path) -> None:
     s = make_settings(tmp_path).model_copy(
         update={
             "llm_local_base_url": "http://127.0.0.1:11434",
-            "llm_local_model": "llama3.2:3b",
+            "llm_local_model": "qwen3.5:4b",
             "llm_remote_enabled": False,
         }
     )
@@ -306,7 +306,7 @@ async def test_warm_up_local_pings_normalized_url(tmp_path) -> None:
     s = make_settings(tmp_path).model_copy(
         update={
             "llm_local_base_url": "http://127.0.0.1:11434",
-            "llm_local_model": "llama3.2:3b",
+            "llm_local_model": "qwen3.5:4b",
         }
     )
     client = LLMClient(s)
