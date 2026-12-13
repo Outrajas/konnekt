@@ -175,7 +175,9 @@ def _candidate_links(html: str, base_url: str, *, limit: int = 15) -> list[str]:
             continue
         full = urljoin(base_url, href)
         parsed = urlparse(full)
-        if parsed.hostname and parsed.hostname.lower() != base_host:
+        if parsed.scheme not in {"http", "https"} or not parsed.hostname:
+            continue
+        if parsed.hostname.lower() != base_host:
             continue
         if any(skip in full.lower() for skip in _SKIP_HOSTS):
             continue

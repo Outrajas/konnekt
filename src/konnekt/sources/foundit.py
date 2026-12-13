@@ -2,7 +2,9 @@
 from __future__ import annotations
 
 import json
-from urllib.parse import quote_plus
+from urllib.parse import quote_plus, urljoin
+
+from bs4 import BeautifulSoup
 
 from konnekt.models import Job
 from konnekt.seniority import infer_seniority
@@ -13,6 +15,49 @@ from konnekt.sources.platforms import (
     slugify_term,
     wants_bangalore,
 )
+
+
+def _foundit_domain(company: str) -> str:
+    slug = "".join(c if c.isalnum() else "-" for c in company.lower()).strip("-")
+    return f"{slug}.foundit" if slug else "unknown.foundit"
+
+
+def _parse_foundit_srp_cards(html: str, *, base_url: str) -> list[Job]:
+    """Extract Foundit SRP Vue cards (`div.cardContainer[id]`) when anchors are absent."""
+    soup = BeautifulSoup(html, "lxml")
+    jobs: list[Job] = []
+    seen: set[str] = set()
+    for card in soup.select("div.cardContainer[id]"):
+        card_id = (card.get("id") or "").strip()
+        title_el = card.select_one(".jobTitle")
+        company_el = card.select_one(".companyName")
+        if not (card_id and title_el and company_el):
+            continue
+        title = " ".join(title_el.get_text(" ", strip=True).split())
+        company = " ".join(company_el.get_text(" ", strip=True).split())
+        if not (title and company):
+            continue
+        job_url = urljoin(base_url, f"/job/{card_id}")
+        if job_url in seen:
+            continue
+        seen.add(job_url)
+        loc_el = card.select_one(".details.location")
+        loc = " ".join(loc_el.get_text(" ", strip=True).split()) if loc_el else "India"
+        desc_el = card.select_one(".cardBody")
+        desc = " ".join(desc_el.get_text(" ", strip=True).split()) if desc_el else ""
+        jobs.append(
+            Job(
+                company=company,
+                domain=_foundit_domain(company),
+                title=title,
+                url=job_url,
+                location=loc or "India",
+                description=desc[:8000],
+                source="foundit",
+                seniority=infer_seniority(title, desc),
+            )
+        )
+    return jobs
 
 
 def parse_foundit(
@@ -28,12 +73,13 @@ def parse_foundit(
         else:
             data = None
         if data is None:
-            return parse_platform_page(
+            parsed = parse_platform_page(
                 raw,
                 source="foundit",
                 base_url=base_url,
                 anchor_pattern=r"/job/",
             )
+            return parsed or _parse_foundit_srp_cards(raw, base_url=base_url)
     else:
         data = raw
 
@@ -50,12 +96,9 @@ def parse_foundit(
 
         desc = item.get("description") or item.get("jobDesc") or ""
         loc = item.get("location") or "India"
-        slug = "".join(c if c.isalnum() else "-" for c in company.lower()).strip("-")
-        domain = f"{slug}.foundit" if slug else "unknown.foundit"
-
         jobs.append(Job(
             company=company,
-            domain=domain,
+            domain=_foundit_domain(company),
             title=title,
             url=url,
             location=str(loc),

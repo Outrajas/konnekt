@@ -74,6 +74,8 @@ def test_summarize_skips_scripts():
 
 def test_candidate_links_ranks_team_paths():
     html = """
+    <a href="ms-windows-store://pdp">Store</a>
+    <a href="ftp://acme.test/file">FTP</a>
     <a href="/team">Team</a>
     <a href="/blog">Blog</a>
     <a href="/people/jane">Jane</a>
