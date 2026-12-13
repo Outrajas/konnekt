@@ -907,6 +907,22 @@ def run_all_command(
                             f"pay={salary.raw if salary else 'not published'} | "
                             f"{job.source} | {job.url}"
                         )
+            else:
+                from konnekt import clock as _clock
+                from konnekt.db import connect as _connect
+                from konnekt.db import init_schema as _init_schema
+
+                _conn = _connect(settings.db_path)
+                try:
+                    _init_schema(_conn)
+                    _conn.execute(
+                        "INSERT INTO company(name,domain,source,created_at) "
+                        "VALUES(?,?,?,?) ON CONFLICT(domain) DO NOTHING",
+                        (company.name, company.domain, "csv", _clock.utcnow_iso()),
+                    )
+                    _conn.commit()
+                finally:
+                    _conn.close()
         console.print(f"[cyan]discovered[/] {discovered} jobs")
     elif dry_run:
         console.print("[cyan]discovery[/] skipped (dry-run)")
