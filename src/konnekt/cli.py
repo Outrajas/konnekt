@@ -99,6 +99,37 @@ def _tcp_probe(endpoint: str | None, default_port: int) -> str:
         return f"offline ({host}:{port})"
 
 
+def _probe_ollama_models(base_url: str | None) -> list[str] | None:
+    """Return installed Ollama model names from /api/tags, or None if unreachable."""
+    if not base_url:
+        return None
+    import httpx
+
+    root = base_url.strip().rstrip("/")
+    if root.endswith("/v1"):
+        root = root[:-3]
+    try:
+        resp = httpx.get(f"{root}/api/tags", timeout=2.0)
+        if resp.status_code >= 400:
+            return None
+        payload = resp.json()
+        return [
+            str(item.get("name", ""))
+            for item in payload.get("models", [])
+            if isinstance(item, dict) and item.get("name")
+        ]
+    except Exception:  # noqa: BLE001 - diagnostic probe only
+        return None
+
+
+def _ollama_has_model(installed: list[str], required: str) -> bool:
+    if required in installed:
+        return True
+    if ":" not in required and f"{required}:latest" in installed:
+        return True
+    return False
+
+
 @app.command()
 def doctor(
     require_browser: bool = typer.Option(
@@ -290,6 +321,31 @@ def doctor(
     console.print(
         f"[bold]Local Ollama:[/] {settings.llm_local_base_url or '(not set)'} ({ollama_state})"
     )
+    required_ollama: list[str] = []
+    if settings.llm_local_base_url:
+        for candidate in (
+            settings.llm_local_model,
+            settings.llm_fast_model,
+            settings.llm_reasoning_model,
+            settings.llm_draft_model,
+        ):
+            if candidate and candidate not in required_ollama:
+                required_ollama.append(candidate)
+    installed_ollama: list[str] | None = (
+        _probe_ollama_models(settings.llm_local_base_url)
+        if settings.llm_local_base_url and "reachable" in ollama_state
+        else None
+    )
+    missing_ollama = (
+        [m for m in required_ollama if not _ollama_has_model(installed_ollama, m)]
+        if installed_ollama is not None
+        else []
+    )
+    if missing_ollama:
+        console.print(
+            f"  [bold red]Missing local model(s):[/] {', '.join(missing_ollama)} "
+            f"(run: ollama pull {missing_ollama[0]})"
+        )
 
     companies_csv = settings.input_dir / "companies.csv"
     company_rows = 0
@@ -352,6 +408,21 @@ def doctor(
         "[green]OK[/]" if "reachable" in ollama_state else "[yellow]WARN[/]",
         ollama_state,
     )
+    if not settings.llm_local_base_url:
+        ollama_models_status = "[yellow]WARN[/]"
+        ollama_models_detail = "llm_local_base_url not configured"
+    elif installed_ollama is None:
+        ollama_models_status = "[yellow]WARN[/]"
+        ollama_models_detail = f"Ollama unreachable; expected {', '.join(required_ollama)}"
+    elif missing_ollama:
+        ollama_models_status = "[red]MISSING[/]"
+        ollama_models_detail = (
+            f"missing {', '.join(missing_ollama)} (ollama pull {missing_ollama[0]})"
+        )
+    else:
+        ollama_models_status = "[green]OK[/]"
+        ollama_models_detail = f"installed: {', '.join(required_ollama)}"
+    preflight.add_row("Local LLM models", ollama_models_status, ollama_models_detail)
     preflight.add_row(
         "Denylist",
         "[green]OK[/]" if denylist_count > 0 else "[yellow]WARN[/]",
@@ -359,7 +430,7 @@ def doctor(
     )
     console.print(preflight)
     console.print()
-    if strict and not companies_ok:
+    if strict and (not companies_ok or missing_ollama):
         raise typer.Exit(code=2)
 
 
@@ -733,6 +804,14 @@ def run_all_command(
             console.print(
                 f"[yellow]search warning:[/] SearXNG {sx_state}; "
                 "falling back to DDG/ddgs/Bing"
+            )
+    if not dry_run and settings.llm_local_base_url:
+        from konnekt.llm.client import LLMClient
+
+        if not _asyncio.run(LLMClient(settings).warm_up_local()):
+            console.print(
+                f"[yellow]llm warning:[/] local Ollama warm-up failed for "
+                f"{settings.llm_local_model}"
             )
 
     op_profile = _apply_bangalore_to_profile(

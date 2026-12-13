@@ -175,20 +175,22 @@ async def test_tiered_local_llm_falls_back_to_cloud_on_connect_error(tmp_path: P
         llm_reasoning_model="qwen3.5:4b",
         llm_base_url="https://cloud.example/v1",
         llm_api_key=SecretStr("cloud-key"),
-        llm_model="llama-3.1-8b-instant",
+        llm_model="openai/gpt-oss-20b",
+        llm_remote_enabled=True,
         llm_requests_per_minute=100,
     )
     client = LLMClient(settings)
     with respx.mock(assert_all_called=True) as mock:
-        mock.post("http://127.0.0.1:11434/v1/chat/completions").mock(
+        cloud = mock.post("https://cloud.example/v1/chat/completions").mock(
             side_effect=ConnectError("refused")
         )
-        cloud = mock.post("https://cloud.example/v1/chat/completions").mock(
+        local = mock.post("http://127.0.0.1:11434/v1/chat/completions").mock(
             return_value=Response(200, json={"choices": [{"message": {"content": '{"ok": true}'}}]})
         )
         res = await client.chat_json("sys", "usr", _Ping, role="fast")
     assert res.ok is True
-    assert cloud.call_count == 1
+    assert cloud.called
+    assert local.call_count == 1
 
 
 def test_compact_headed_browser_and_camoufox_order() -> None:

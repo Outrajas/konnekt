@@ -168,6 +168,22 @@ class Settings(BaseSettings):
         default=None,
         validation_alias=AliasChoices("LLM_LOCAL_BASE_URL", "KONNEKT_LLM_LOCAL_BASE_URL"),
     )
+    llm_local_model: str = Field(
+        default="llama3.2:3b",
+        validation_alias=AliasChoices("LLM_LOCAL_MODEL", "KONNEKT_LLM_LOCAL_MODEL"),
+    )
+    llm_local_timeout_s: float = Field(
+        default=180.0,
+        validation_alias=AliasChoices("LLM_LOCAL_TIMEOUT_S", "KONNEKT_LLM_LOCAL_TIMEOUT_S"),
+    )
+    llm_remote_enabled: bool = Field(
+        default=True,
+        validation_alias=AliasChoices("LLM_REMOTE_ENABLED", "KONNEKT_LLM_REMOTE_ENABLED"),
+    )
+    llm_switch_on_limit: bool = Field(
+        default=True,
+        validation_alias=AliasChoices("LLM_SWITCH_ON_LIMIT", "KONNEKT_LLM_SWITCH_ON_LIMIT"),
+    )
     llm_rotate: bool = Field(
         default=False,
         validation_alias=AliasChoices("LLM_ROTATE", "KONNEKT_LLM_ROTATE"),

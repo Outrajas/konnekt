@@ -9,7 +9,7 @@ import logging
 import re
 import time
 from collections.abc import Awaitable, Callable
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from email.utils import parsedate_to_datetime
 from typing import Literal, TypeVar
 
@@ -35,10 +35,32 @@ class LLMOutputError(RuntimeError):
     """Raised when the provider response cannot be validated after one repair."""
 
 
+class RateLimitError(LLMOutputError):
+    """Raised when remote API quota or HTTP 429 rate limits are exhausted."""
+
+
+def _is_local_url(url: str | None) -> bool:
+    if not url:
+        return False
+    return "127.0.0.1" in url or "localhost" in url
+
+
+def _normalize_local_base(url: str) -> str:
+    cleaned = url.strip().rstrip("/")
+    if not cleaned:
+        return cleaned
+    if not cleaned.endswith("/v1"):
+        cleaned = f"{cleaned}/v1"
+    return cleaned
+
+
 class _RetryableRequest(Exception):
-    def __init__(self, message: str, delay_seconds: float) -> None:
+    def __init__(
+        self, message: str, delay_seconds: float, *, status_code: int | None = None
+    ) -> None:
         super().__init__(message)
         self.delay_seconds = delay_seconds
+        self.status_code = status_code
 
 
 class _ProviderWait(wait_base):
@@ -89,6 +111,7 @@ class LLMClient:
         self.sleep = sleep
         self.utcnow = utcnow
         self._rotation_idx = 0
+        self._remote_exhausted_at: date | None = None
         self._response_cache: dict[tuple[str, str], str] = {}
         self.bucket = TokenBucket(
             self.settings.llm_requests_per_minute, clock=monotonic, sleep=sleep
@@ -117,9 +140,14 @@ class LLMClient:
         return None
 
     def _local_model_sequence(self, role: str) -> list[str]:
+        default_local = getattr(self.settings, "llm_local_model", "llama3.2:3b") or "llama3.2:3b"
+        if role == "ping":
+            return [default_local]
         fast = self.settings.llm_fast_model
         reasoning = self.settings.llm_reasoning_model
         drafting = self.settings.llm_draft_model
+        primary_is_local = _is_local_url(self.settings.llm_base_url)
+        primary_local_model = self.settings.llm_model if primary_is_local else None
         if role == "fast":
             tier_pool = [m for m in (fast, reasoning) if m]
             tail = [m for m in (drafting,) if m]
@@ -132,16 +160,25 @@ class LLMClient:
         else:
             tier_pool = [m for m in (fast, reasoning, drafting) if m]
             tail = []
-        if not tier_pool and self.settings.llm_model:
-            tier_pool = [self.settings.llm_model]
+        if not tier_pool:
+            fallback_model = primary_local_model or default_local
+            if fallback_model:
+                tier_pool = [fallback_model]
         if getattr(self.settings, "llm_rotate", False) and len(tier_pool) > 1:
             shift = self._rotation_idx % len(tier_pool)
             self._rotation_idx += 1
             tier_pool = tier_pool[shift:] + tier_pool[:shift]
         if not getattr(self.settings, "llm_rotate", False):
-            # Pin to 1 model in memory at a time (prefer explicit role model, else llm_model).
+            # Pin to 1 model in memory at a time (prefer explicit role model, else local default).
             role_model = self._role_model(role)
-            pinned = role_model or self.settings.llm_model or fast or reasoning or drafting
+            pinned = (
+                role_model
+                or primary_local_model
+                or default_local
+                or fast
+                or reasoning
+                or drafting
+            )
             return [pinned] if pinned else []
         seen: list[str] = []
         for m in [*tier_pool, *tail]:
@@ -149,42 +186,180 @@ class LLMClient:
                 seen.append(m)
         return seen
 
-    def _endpoints(self, role: str = "default") -> list[tuple[str, str, str]]:
-        """Build endpoint chain: local intelligence/rotation models -> primary -> fallback."""
+    def _remote_exhausted_today(self) -> bool:
+        today = self.utcnow().astimezone(UTC).date()
+        if self._remote_exhausted_at == today:
+            return True
+        day = today.isoformat()
+        conn = connect(self.settings.db_path)
+        try:
+            init_schema(conn)
+            row = conn.execute(
+                "SELECT remote_exhausted FROM llm_usage WHERE day=?",
+                (day,),
+            ).fetchone()
+            exhausted = bool(row and row["remote_exhausted"])
+            if exhausted:
+                self._remote_exhausted_at = today
+            return exhausted
+        finally:
+            conn.close()
+
+    def _mark_remote_exhausted_today(self) -> None:
+        today = self.utcnow().astimezone(UTC).date()
+        self._remote_exhausted_at = today
+        day = today.isoformat()
+        conn = connect(self.settings.db_path)
+        try:
+            init_schema(conn)
+            conn.execute(
+                """INSERT INTO llm_usage(day, count, remote_exhausted) VALUES(?, 0, 1)
+                   ON CONFLICT(day) DO UPDATE SET remote_exhausted=1""",
+                (day,),
+            )
+            conn.commit()
+        finally:
+            conn.close()
+
+    def _remote_endpoint(self) -> tuple[str, str, str] | None:
+        if not getattr(self.settings, "llm_remote_enabled", True):
+            return None
+        try:
+            primary_base, primary_key, primary_model = self._configuration()
+        except LLMNotConfigured:
+            return None
+        if _is_local_url(primary_base):
+            return None
+        return (primary_base, primary_key, primary_model)
+
+    def _local_endpoints(self, role: str = "default") -> list[tuple[str, str, str]]:
         endpoints: list[tuple[str, str, str]] = []
         local_base = getattr(self.settings, "llm_local_base_url", None)
         if local_base:
+            norm = _normalize_local_base(local_base)
             for m in self._local_model_sequence(role):
-                endpoints.append((local_base.rstrip("/"), "local-ollama", m))
-
+                endpoints.append((norm, "local-ollama", m))
         try:
             primary_base, primary_key, primary_model = self._configuration()
-            is_local = "127.0.0.1" in primary_base or "localhost" in primary_base
-            if is_local:
+            if _is_local_url(primary_base):
+                norm = _normalize_local_base(primary_base)
                 for m in self._local_model_sequence(role) or [primary_model]:
-                    entry = (primary_base, primary_key, m)
+                    entry = (norm, primary_key, m)
                     if entry not in endpoints:
                         endpoints.append(entry)
-            else:
-                endpoints.append((primary_base, primary_key, primary_model))
         except LLMNotConfigured:
-            if not endpoints:
-                raise
-
-        fallback_key = self.settings.llm_fallback_api_key
-        if (
-            self.settings.llm_fallback_base_url
-            and self.settings.llm_fallback_model
-            and fallback_key
-        ):
-            endpoints.append(
-                (
-                    self.settings.llm_fallback_base_url.rstrip("/"),
-                    fallback_key.get_secret_value(),
-                    self.settings.llm_fallback_model,
-                )
-            )
+            pass
         return endpoints
+
+    def _endpoints(self, role: str = "default") -> list[tuple[str, str, str]]:
+        """Build endpoint chain: optional remote accelerator (until exhausted) -> local."""
+        endpoints: list[tuple[str, str, str]] = []
+        local_eps = self._local_endpoints(role=role)
+        remote_ep = self._remote_endpoint()
+
+        if remote_ep and not (local_eps and self._remote_exhausted_today()):
+            endpoints.append(remote_ep)
+
+        endpoints.extend(local_eps)
+
+        if not local_eps or (
+            getattr(self.settings, "llm_remote_enabled", True)
+            and not self._remote_exhausted_today()
+        ):
+            fallback_key = self.settings.llm_fallback_api_key
+            if (
+                self.settings.llm_fallback_base_url
+                and self.settings.llm_fallback_model
+                and fallback_key
+            ):
+                endpoints.append(
+                    (
+                        self.settings.llm_fallback_base_url.rstrip("/"),
+                        fallback_key.get_secret_value(),
+                        self.settings.llm_fallback_model,
+                    )
+                )
+
+        if not endpoints:
+            self._configuration()
+        return endpoints
+
+    async def warm_up_local(self, model: str | None = None) -> bool:
+        """Send a tiny ping completion to pre-load the local Ollama model."""
+        local_eps = self._local_endpoints(role="ping")
+        if not local_eps:
+            return False
+        base_url, api_key, default_model = local_eps[0]
+        target_model = model or default_model
+        timeout = max(
+            float(self.settings.llm_timeout_seconds),
+            float(getattr(self.settings, "llm_local_timeout_s", 180.0) or 180.0),
+        )
+        try:
+            async with httpx.AsyncClient(timeout=timeout) as client:
+                resp = await client.post(
+                    f"{base_url}/chat/completions",
+                    headers={"Authorization": f"Bearer {api_key}"},
+                    json={
+                        "model": target_model,
+                        "messages": [{"role": "user", "content": "ping"}],
+                        "max_tokens": 1,
+                    },
+                )
+            return resp.status_code < 400
+        except httpx.HTTPError as exc:
+            log.warning("Local LLM warm-up failed for %s: %s", target_model, exc)
+            return False
+
+    async def _complete_remote(
+        self,
+        base_url: str,
+        api_key: str,
+        model: str,
+        system: str,
+        user: str,
+        schema: type[T],
+        *,
+        temperature: float = 0.0,
+        prompt_version: str = "",
+        role: str = "default",
+    ) -> T:
+        return await self._chat_on(
+            base_url,
+            api_key,
+            model,
+            system,
+            user,
+            schema,
+            temperature=temperature,
+            prompt_version=prompt_version,
+            role=role,
+        )
+
+    async def _complete_local(
+        self,
+        base_url: str,
+        api_key: str,
+        model: str,
+        system: str,
+        user: str,
+        schema: type[T],
+        *,
+        temperature: float = 0.0,
+        prompt_version: str = "",
+        role: str = "default",
+    ) -> T:
+        return await self._chat_on(
+            base_url,
+            api_key,
+            model,
+            system,
+            user,
+            schema,
+            temperature=temperature,
+            prompt_version=prompt_version,
+            role=role,
+        )
 
     async def chat_json(
         self,
@@ -197,9 +372,23 @@ class LLMClient:
         role: Literal["default", "fast", "reasoning", "drafting"] = "default",
     ) -> T:
         endpoints = self._endpoints(role=role)
+        switch_on_limit = bool(getattr(self.settings, "llm_switch_on_limit", True))
         for index, (base_url, api_key, model) in enumerate(endpoints):
+            is_local = _is_local_url(base_url)
             try:
-                return await self._chat_on(
+                if is_local:
+                    return await self._complete_local(
+                        base_url,
+                        api_key,
+                        model,
+                        system,
+                        user,
+                        schema,
+                        temperature=temperature,
+                        prompt_version=prompt_version,
+                        role=role,
+                    )
+                return await self._complete_remote(
                     base_url,
                     api_key,
                     model,
@@ -210,6 +399,24 @@ class LLMClient:
                     prompt_version=prompt_version,
                     role=role,
                 )
+            except RateLimitError as exc:
+                if (
+                    not is_local
+                    and switch_on_limit
+                    and any(_is_local_url(u) for u, _, _ in endpoints[index + 1 :])
+                ):
+                    self._mark_remote_exhausted_today()
+                    telemetry.emit(
+                        "WARN",
+                        f"Remote LLM {model} exhausted/rate-limited; switched to local for today",
+                    )
+                    log.warning(
+                        "Remote LLM endpoint %s rate-limited (%s); switched to local for today",
+                        base_url,
+                        str(exc)[:160],
+                    )
+                if index + 1 == len(endpoints):
+                    raise
             except LLMOutputError as exc:
                 if index + 1 == len(endpoints):
                     raise
@@ -318,11 +525,24 @@ class LLMClient:
             "response_format": {"type": "json_object"},
         }
         endpoint = f"{base_url}/chat/completions"
-        is_local = "127.0.0.1" in base_url or "localhost" in base_url
+        is_local = _is_local_url(base_url)
+        request_timeout = (
+            max(
+                float(self.settings.llm_timeout_seconds),
+                float(getattr(self.settings, "llm_local_timeout_s", 180.0) or 180.0),
+            )
+            if is_local
+            else float(self.settings.llm_timeout_seconds)
+        )
         format_supported = True
 
         async def send_one_attempt(attempt_number: int) -> str:
             nonlocal format_supported
+            attempt_timeout = (
+                max(request_timeout, 240.0)
+                if (is_local and attempt_number > 1)
+                else request_timeout
+            )
             for _ in range(2):
                 if not is_local:
                     await self.bucket.acquire()
@@ -337,9 +557,7 @@ class LLMClient:
                     else {k: v for k, v in body.items() if k != "response_format"}
                 )
                 try:
-                    async with httpx.AsyncClient(
-                        timeout=self.settings.llm_timeout_seconds
-                    ) as client:
+                    async with httpx.AsyncClient(timeout=attempt_timeout) as client:
                         if is_local:
                             lock = _LOCAL_LLM_LOCKS.setdefault(
                                 id(asyncio.get_running_loop()), asyncio.Lock()
@@ -353,7 +571,7 @@ class LLMClient:
                                 endpoint, headers=headers, json=request_body
                             )
                 except httpx.ConnectError as exc:
-                    if "127.0.0.1" in base_url or "localhost" in base_url:
+                    if is_local:
                         raise LLMOutputError(f"Local LLM server unreachable at {base_url}") from exc
                     raise _RetryableRequest(
                         f"LLM transport failed: {exc}", 0.5 * (2 ** (attempt_number - 1))
@@ -370,6 +588,7 @@ class LLMClient:
                     raise _RetryableRequest(
                         f"LLM provider returned HTTP {response.status_code}",
                         _retry_delay(response, attempt_number - 1),
+                        status_code=response.status_code,
                     )
                 if response.is_error:
                     raise LLMOutputError(f"LLM provider returned HTTP {response.status_code}")
@@ -387,7 +606,7 @@ class LLMClient:
 
         retrying = AsyncRetrying(
             retry=retry_if_exception_type(_RetryableRequest),
-            stop=stop_after_attempt(3),
+            stop=stop_after_attempt(2 if is_local else 3),
             wait=_ProviderWait(),
             sleep=self.sleep,
             reraise=True,
@@ -397,6 +616,8 @@ class LLMClient:
                 with attempt:
                     return await send_one_attempt(attempt.retry_state.attempt_number)
         except _RetryableRequest as exc:
+            if exc.status_code == 429:
+                raise RateLimitError(f"LLM rate limited after retries: {exc}") from exc
             raise LLMOutputError(f"LLM request failed after retries: {exc}") from exc
         raise LLMOutputError("LLM request exhausted retries")
 
@@ -410,7 +631,7 @@ class LLMClient:
             used = int(row["count"]) if row else 0
             if used >= self.settings.llm_daily_cap:
                 conn.rollback()
-                raise LLMOutputError(
+                raise RateLimitError(
                     f"LLM daily request cap reached ({self.settings.llm_daily_cap})"
                 )
             conn.execute(

@@ -61,3 +61,50 @@
 - `--from-cache` reads the page table with SQLite `mode=ro`; its company/job persistence targets `data/cache/seed-replay.db`, not the operator database. The specified `data/cache/konnekt.db` contained zero page rows, so no real YC, Work at a Startup, or job-platform markup was available. Those sources remain unrecognised-only until their actual cached pages can be inspected.
 - `export-run-summary` aggregates fixed source labels and database counts through a read-only connection. Average enrichment fetches come only from the numeric `fetches_used` column in the latest enrichment CSV; row text is never copied to the summary. Tests use fictional names, addresses, and query URLs and verify those values do not appear in the JSON.
 - No live discovery, search, SMTP check, LLM call, or mutation of the operator cache database was performed in this offline build.
+
+## LLM inference strategy (locked 2026-12-13)
+
+**Principle: local Ollama models are the primary inference path. Remote APIs are an optional accelerator, never a dependency.**
+
+### Ordering
+1. **Local first.** Every stage (draft, research, people walk, `job_intel`) calls the
+   local Ollama model at `KONNEKT_LLM_LOCAL_BASE_URL` with model
+   `KONNEKT_LLM_LOCAL_MODEL` (default: `llama3.2:3b`).
+2. **Remote accelerator, under daily limit only.** If
+   `KONNEKT_LLM_REMOTE_ENABLED=true` and the day's remote quota is not yet
+   exhausted, the client may use the remote model (`KONNEKT_LLM_MODEL`, currently
+   a Groq-hosted model) for speed.
+3. **On daily limit exhaustion -> local in perpetuity for the day.** The moment the
+   remote provider returns a quota/429/limit error, the client:
+   - sets a per-process flag `_remote_exhausted = True`
+   - records the exhaustion date in the DB (`llm_usage` table)
+   - **never retries the remote provider that day**
+   - uses local exclusively until the next calendar day
+4. **No other remote providers.** No OpenAI, no Anthropic, no Gemini. Groq + local
+   Ollama only. Any new provider requires a `DECISIONS.md` amendment.
+
+### Model names
+- **Local llama 3b** is `llama3.2:3b` (assumed installed; `ollama pull llama3.2:3b`
+  if missing). This is the fallback that must always work. It is NOT the retired
+  Groq model `llama-3.1-8b-instant` — that name was a `.env` misconfiguration.
+- **Local draft model** is `KONNEKT_LLM_DRAFT_MODEL` (e.g. `Qwythos-9B`) — pin per
+  role via `_local_model_sequence()`; do not let rotation override the pinned role
+  model (fix already in `914ecf5`).
+- **Remote Groq model** is a currently-served one (`openai/gpt-oss-20b` or
+  `openai/gpt-oss-120b`). `llama-3.1-8b-instant` is retired on Groq and must be
+  removed from `.env`.
+
+### Timeouts
+Local 3b/4b models on Windows need a **warm-up call** and a **180s timeout**
+(not 60s). The 60s `ReadTimeout` seen on `qwen3.5:4b` during D0 was a config
+failure, not a model failure. Pre-warm the model on client init (one-token
+"ping" completion) and use `KONNEKT_LLM_LOCAL_TIMEOUT_S=180`.
+
+### Failure modes that must NOT fall through to remote
+- Local model returns a syntactically valid but wrong answer -> still local,
+  still logged, still produces a draft. Human review catches it.
+- Local model times out once -> retry local once with longer timeout, then
+  accept the miss. Do not silently route to Groq — that masks a broken local
+  path.
+- Local model is not installed -> fail loudly at `konnekt doctor` time, not
+  mid-run.

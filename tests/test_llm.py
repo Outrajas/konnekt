@@ -192,10 +192,127 @@ def test_local_model_sequence_prefers_explicit_role_model(tmp_path) -> None:
     s = make_settings(tmp_path).model_copy(
         update={
             "llm_model": "cloud-model",
+            "llm_local_model": "llama3.2:3b",
             "llm_draft_model": "local-draft-gguf",
             "llm_rotate": False,
         }
     )
     client = LLMClient(s)
     assert client._local_model_sequence("drafting") == ["local-draft-gguf"]
-    assert client._local_model_sequence("reasoning") == ["cloud-model"]
+    assert client._local_model_sequence("reasoning") == ["llama3.2:3b"]
+
+
+@pytest.mark.asyncio
+async def test_remote_exhaustion_switches_to_local_in_perpetuity(tmp_path) -> None:
+    s = make_settings(tmp_path).model_copy(
+        update={
+            "llm_local_base_url": "http://127.0.0.1:11434",
+            "llm_local_model": "llama3.2:3b",
+            "llm_remote_enabled": True,
+            "llm_switch_on_limit": True,
+            "llm_daily_cap": 1,
+            "llm_local_timeout_s": 180.0,
+        }
+    )
+    client = LLMClient(s)
+    remote_calls = 0
+    local_calls = 0
+
+    with respx.mock(assert_all_called=False) as mock:
+        remote_route = mock.post("https://llm.example/v1/chat/completions")
+        local_route = mock.post("http://127.0.0.1:11434/v1/chat/completions")
+
+        def remote_side_effect(_request):
+            nonlocal remote_calls
+            remote_calls += 1
+            return response('{"ok": true}')
+
+        def local_side_effect(_request):
+            nonlocal local_calls
+            local_calls += 1
+            return response('{"ok": true}')
+
+        remote_route.side_effect = remote_side_effect
+        local_route.side_effect = local_side_effect
+
+        # 1st call succeeds on remote (consumes the 1-request daily cap)
+        r1 = await client.chat_json("sys", "first", Ping)
+        assert r1.ok
+        assert remote_calls == 1
+        assert local_calls == 0
+
+        # 2nd call hits remote daily cap -> marks exhausted and switches to local
+        r2 = await client.chat_json("sys", "second", Ping)
+        assert r2.ok
+        assert remote_calls == 1
+        assert local_calls == 1
+        assert client._remote_exhausted_today() is True
+
+        # 3rd call (even from a fresh LLMClient reading the DB) skips remote completely
+        client2 = LLMClient(s)
+        assert client2._remote_exhausted_today() is True
+        r3 = await client2.chat_json("sys", "third", Ping)
+        assert r3.ok
+        assert remote_calls == 1
+        assert local_calls == 2
+
+
+@pytest.mark.asyncio
+async def test_remote_disabled_uses_local_only(tmp_path) -> None:
+    s = make_settings(tmp_path).model_copy(
+        update={
+            "llm_local_base_url": "http://127.0.0.1:11434",
+            "llm_local_model": "llama3.2:3b",
+            "llm_remote_enabled": False,
+        }
+    )
+    client = LLMClient(s)
+    with respx.mock(assert_all_called=True) as mock:
+        local_route = mock.post("http://127.0.0.1:11434/v1/chat/completions").mock(
+            return_value=response('{"ok": true}')
+        )
+        res = await client.chat_json("sys", "only-local", Ping)
+        assert res.ok
+        assert local_route.call_count == 1
+
+
+@pytest.mark.asyncio
+async def test_local_timeout_retries_local_never_remote(tmp_path) -> None:
+    import httpx
+
+    s = make_settings(tmp_path).model_copy(
+        update={
+            "llm_local_base_url": "http://127.0.0.1:11434",
+            "llm_local_model": "llama3.2:3b",
+            "llm_remote_enabled": False,
+        }
+    )
+
+    async def no_sleep(_seconds: float) -> None:
+        return None
+
+    client = LLMClient(s, sleep=no_sleep)
+    with respx.mock(assert_all_called=True) as mock:
+        local_route = mock.post("http://127.0.0.1:11434/v1/chat/completions").mock(
+            side_effect=[httpx.ReadTimeout("timeout 1"), response('{"ok": true}')]
+        )
+        res = await client.chat_json("sys", "retry-local", Ping)
+        assert res.ok
+        assert local_route.call_count == 2
+
+
+@pytest.mark.asyncio
+async def test_warm_up_local_pings_normalized_url(tmp_path) -> None:
+    s = make_settings(tmp_path).model_copy(
+        update={
+            "llm_local_base_url": "http://127.0.0.1:11434",
+            "llm_local_model": "llama3.2:3b",
+        }
+    )
+    client = LLMClient(s)
+    with respx.mock(assert_all_called=True) as mock:
+        route = mock.post("http://127.0.0.1:11434/v1/chat/completions").mock(
+            return_value=response("ok")
+        )
+        assert await client.warm_up_local() is True
+        assert route.call_count == 1

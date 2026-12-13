@@ -347,6 +347,19 @@ def _migration_add_draft_table(conn: sqlite3.Connection) -> None:
 MIGRATIONS.append(_migration_add_draft_table)
 
 
+def _migration_add_llm_exhausted(conn: sqlite3.Connection) -> None:
+    """Track daily remote LLM exhaustion so callers stay local for the rest of the day."""
+    existing = {row[1] for row in conn.execute("PRAGMA table_info(llm_usage)").fetchall()}
+    if "remote_exhausted" not in existing:
+        conn.execute(
+            "ALTER TABLE llm_usage ADD COLUMN remote_exhausted INTEGER NOT NULL DEFAULT 0"
+        )
+    conn.commit()
+
+
+MIGRATIONS.append(_migration_add_llm_exhausted)
+
+
 def connect(path: str | Path) -> sqlite3.Connection:
     """Open a SQLite database with WAL, busy timeout, and foreign-key enforcement enabled."""
     database_path = str(path)
