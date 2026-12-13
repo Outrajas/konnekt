@@ -18,6 +18,7 @@ _HEADING_DENYLIST = re.compile(
     r"^(careers?|benefits?|our culture|culture|perks?|why (work|join).*|about( us)?|"
     r"life at.*|values|our values|mission|vision|faq|contact( us)?|"
     r"have a (specific|question).*|questions?\??|"
+    r"page not found|404( not found)?|not found|error 404|"
     r"team engagement|company-wide events|company kick-off|quarterly all hands|"
     r"equal opportunity.*|eoe|privacy.*|terms?)$",
     re.IGNORECASE,
@@ -54,6 +55,10 @@ def parse_careers_page(html: str, company: str, domain: str, url: str) -> list[J
         return jsonld_jobs
 
     soup = BeautifulSoup(html, "lxml")
+    page_title = (soup.title.get_text(" ", strip=True) if soup.title else "").lower()
+    if "page not found" in page_title or "404 not found" in page_title:
+        log.debug("careers: skipping 404/placeholder title=%r url=%s", page_title, url)
+        return []
     shell = not soup.get_text(" ", strip=True) and bool(soup.find("script"))
     if shell:
         return []

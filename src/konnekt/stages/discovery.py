@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import csv
+import logging
 from dataclasses import dataclass
 
 from konnekt import clock
@@ -24,6 +25,8 @@ from konnekt.web.errors import (
 from konnekt.web.extract import extract_links
 from konnekt.web.fetcher import Fetcher
 from konnekt.web.policy import DomainPolicy
+
+log = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -68,6 +71,9 @@ async def discover_company_jobs(
         except (Blocked, BudgetExhausted, DeniedHost, DomainPaused, RobotsDisallowed):
             raise
         except FetchError:
+            continue
+        if page.status is not None and page.status >= 400:
+            log.debug("careers: skipping HTTP %s %s", page.status, page.final_url)
             continue
         links = extract_links(page.html, page.final_url)
         ats = detect_ats_link([link.url for link in links])

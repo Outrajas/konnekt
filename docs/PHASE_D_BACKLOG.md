@@ -13,6 +13,7 @@ Recorded during Phase C live India board triage (`docs/triage/*.log`, 2026-12-13
 | `sarvam.ai` person extractor saved page header `"Sarvam AI — Products Developers Resources Company"` as a person candidate | D0 run people (`sarvam.ai`: 1 person) | **Medium** — denylist nav words (`Products`, `Developers`, `Resources`, `Company`) and reject separators (`—`, `-`, `|`) in candidate names | Phase D |
 | Workday ATS adapter — `uniphore` and many enterprise India companies host jobs on `*.myworkdayjobs.com` (currently skipped as unsupported) | D0b run (`uniphore.wd503.myworkdayjobs.com`) | **Medium** — requires JSON `/wday/cxs/{tenant}/{site}/jobs` adapter | Phase D |
 | Groq `HTTP 400` on `Umesh Sachdev` / `Stephanie Garcia` draft prompts | D0b run (`3/5 drafted, 2 HTTP 400`) | **Low** — remote-only symptom; local Ollama is primary path | Phase D |
+| Person-specific job selection — `Frank Pettersen` and `Umesh Sachdev` received the same subject line; best job is picked globally instead of matched per person | D0c review (`uniphore__frank_pettersen.md`, `uniphore__umesh_sachdev.md`) | **Low** — quality optimization for `draft_e2e.py` | Phase D |
 | `hirist` completed with `bot_flags=10`, `rate_blocks=8` and Step 3 retries (documented as `[live: 0 matches, fragile]` in `data/boards.md`) | `hirist.log` Step 6 report | **Low** — works via Tier 3 Chrome, but fragile | Phase D |
 
 ## Suggested Phase D Priorities

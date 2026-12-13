@@ -34,3 +34,37 @@ def test_workday_careers_page_skips_cleanly_without_false_jobs() -> None:
         html, "uniphore", "uniphore.com", "https://uniphore.com/careers"
     )
     assert jobs == []
+
+
+def test_404_and_page_not_found_skipped() -> None:
+    import asyncio
+    from types import SimpleNamespace
+
+    from konnekt.models import OperatorProfile
+    from konnekt.stages.discovery import CompanyInput, discover_company_jobs
+
+    html = (
+        "<html><head><title>Page not found - Uniphore</title></head>"
+        "<body><h1>Page not found</h1></body></html>"
+    )
+    assert parse_careers_page(html, "uniphore", "uniphore.com", "https://uniphore.com/jobs") == []
+    assert not _is_job_heading("Page not found", "https://uniphore.com/", "uniphore.com")
+
+    class FakeFetcher:
+        async def fetch(self, url: str):
+            return SimpleNamespace(
+                url=url,
+                final_url=url,
+                status=404,
+                html="<html><body><h1>Senior ML Engineer</h1></body></html>",
+                tier=1,
+            )
+
+    jobs = asyncio.run(
+        discover_company_jobs(
+            CompanyInput("uniphore", "uniphore.com"),
+            OperatorProfile(skills=["python"], target_titles=["ml engineer"]),
+            fetcher=FakeFetcher(),
+        )
+    )
+    assert jobs == []

@@ -39,6 +39,10 @@ class RateLimitError(LLMOutputError):
     """Raised when remote API quota or HTTP 429 rate limits are exhausted."""
 
 
+class LLMProviderBadRequest(LLMOutputError):
+    """Raised when the provider rejects a request with HTTP 400 (not quota)."""
+
+
 def _is_local_url(url: str | None) -> bool:
     if not url:
         return False
@@ -417,6 +421,18 @@ class LLMClient:
                     )
                 if index + 1 == len(endpoints):
                     raise
+            except LLMProviderBadRequest as exc:
+                if index + 1 == len(endpoints):
+                    raise
+                telemetry.emit(
+                    "WARN",
+                    f"LLM {model} rejected request (400); using fallback for this call",
+                )
+                log.warning(
+                    "Remote/provider endpoint %s rejected request (%s); using fallback",
+                    base_url,
+                    str(exc)[:160],
+                )
             except LLMOutputError as exc:
                 if index + 1 == len(endpoints):
                     raise
@@ -589,6 +605,21 @@ class LLMClient:
                         f"LLM provider returned HTTP {response.status_code}",
                         _retry_delay(response, attempt_number - 1),
                         status_code=response.status_code,
+                    )
+                if response.status_code == 400:
+                    log.error(
+                        "LLM 400: model=%s status=%s body=%s",
+                        model,
+                        response.status_code,
+                        response.text[:800],
+                    )
+                    telemetry.emit(
+                        "WARN",
+                        f"LLM 400 model={model}: {response.text[:240]}",
+                    )
+                    raise LLMProviderBadRequest(
+                        f"LLM provider returned HTTP {response.status_code}: "
+                        f"{response.text[:240]}"
                     )
                 if response.is_error:
                     raise LLMOutputError(f"LLM provider returned HTTP {response.status_code}")
