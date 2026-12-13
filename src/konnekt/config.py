@@ -191,10 +191,14 @@ class Settings(BaseSettings):
         ),
     )
     llm_draft_fallback_model: str = Field(
-        default="qwen3.5:4b",
+        default="qwen3.5:2b",
         validation_alias=AliasChoices(
             "LLM_DRAFT_FALLBACK_MODEL", "KONNEKT_LLM_DRAFT_FALLBACK_MODEL"
         ),
+    )
+    llm_postprocess_model: str | None = Field(
+        default=None,
+        validation_alias=AliasChoices("LLM_POSTPROCESS_MODEL", "KONNEKT_LLM_POSTPROCESS_MODEL"),
     )
     llm_remote_enabled: bool = Field(
         default=True,

@@ -284,7 +284,7 @@ async def run_full_e2e(
             profile_id=profile_id,
             max_companies=max_companies,
             max_people_per_company=max_people,
-            smtp_enabled=not dry_run,
+            smtp_enabled=(not dry_run) and (settings.smtp_verify_mode != "off"),
             dry_run=dry_run,
         )
         result.stages.append(E2EStageResult(

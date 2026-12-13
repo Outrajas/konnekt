@@ -193,12 +193,14 @@ def test_local_model_sequence_prefers_explicit_role_model(tmp_path) -> None:
         update={
             "llm_model": "cloud-model",
             "llm_local_model": "qwen3.5:4b",
-            "llm_draft_model": "local-draft-gguf",
+            "llm_draft_model": "qwen3.5:4b",
+            "llm_postprocess_model": "Qwythos-9B",
             "llm_rotate": False,
         }
     )
     client = LLMClient(s)
-    assert client._local_model_sequence("drafting") == ["local-draft-gguf"]
+    assert client._local_model_sequence("drafting") == ["qwen3.5:4b"]
+    assert client._local_model_sequence("postprocess") == ["Qwythos-9B"]
     assert client._local_model_sequence("reasoning") == ["qwen3.5:4b"]
 
 

@@ -153,6 +153,8 @@ class LLMClient:
             return self.settings.llm_reasoning_model
         if role == "drafting":
             return self.settings.llm_draft_model
+        if role == "postprocess":
+            return getattr(self.settings, "llm_postprocess_model", None)
         return None
 
     def _local_model_sequence(self, role: str) -> list[str]:
@@ -162,6 +164,7 @@ class LLMClient:
         fast = self.settings.llm_fast_model
         reasoning = self.settings.llm_reasoning_model
         drafting = self.settings.llm_draft_model
+        postprocess = getattr(self.settings, "llm_postprocess_model", None)
         primary_is_local = _is_local_url(self.settings.llm_base_url)
         primary_local_model = self.settings.llm_model if primary_is_local else None
         if role == "fast":
@@ -172,6 +175,9 @@ class LLMClient:
             tail = [m for m in (fast,) if m]
         elif role == "drafting":
             tier_pool = [m for m in (drafting, reasoning) if m]
+            tail = [m for m in (fast,) if m]
+        elif role == "postprocess":
+            tier_pool = [m for m in (postprocess, reasoning, drafting) if m]
             tail = [m for m in (fast,) if m]
         else:
             tier_pool = [m for m in (fast, reasoning, drafting) if m]
@@ -409,7 +415,7 @@ class LLMClient:
         *,
         temperature: float = 0.0,
         prompt_version: str = "",
-        role: Literal["default", "fast", "reasoning", "drafting"] = "default",
+        role: Literal["default", "fast", "reasoning", "drafting", "postprocess"] = "default",
         max_tokens: int | None = None,
     ) -> T:
         endpoints = self._endpoints(role=role)
@@ -434,7 +440,7 @@ class LLMClient:
                         getattr(self.settings, "llm_draft_retry_timeout_s", 90.0) or 90.0
                     )
                     fallback_model = getattr(
-                        self.settings, "llm_draft_fallback_model", "qwen3.5:4b"
+                        self.settings, "llm_draft_fallback_model", "qwen3.5:2b"
                     )
                     rungs: list[tuple[str, float]] = [(model, primary_timeout)]
                     if fallback_model and fallback_model != model:

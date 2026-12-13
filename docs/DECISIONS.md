@@ -90,9 +90,16 @@
   models (`qwen3.5:2b` fast, `qwen3.5:4b` default/reasoning fallback, and
   `qwen2.5` where configured in tests/environments). Do not auto-pull extra
   Ollama models; `llama-3.1-8b-instant` was a retired Groq model in `.env`.
-- **Local draft model** is `KONNEKT_LLM_DRAFT_MODEL` (e.g. `Qwythos-9B`) — pin per
-  role via `_local_model_sequence()`; do not let rotation override the pinned role
-  model (fix already in `914ecf5`).
+- **In-pipeline fast models vs post-processing-only heavy model**:
+  - Live pipeline steps (`fast`, `reasoning`, `drafting`, `default`) use small,
+    fast local Qwen models (`qwen3.5:2b` and `qwen3.5:4b` via Ollama `/api/chat`
+    with `think: false`, completing in ~20s–50s) alongside the remote Groq
+    accelerator (`openai/gpt-oss-20b`).
+  - `Qwythos-9B` (`hf.co/empero-ai/Qwythos-9B-Claude-Mythos-5-1M-GGUF:Q4_K_M`, 6.5 GB)
+    is reserved **strictly for offline post-processing analysis** (`role="postprocess"`,
+    `KONNEKT_LLM_POSTPROCESS_MODEL`) after a pipeline run finishes — e.g. analyzing
+    learned site intelligence, JS ledger, and discovered-website analysis ledgers —
+    and must NOT be placed on the critical path of live scraping or drafting.
 - **Remote Groq model** is a currently-served one (`openai/gpt-oss-20b` or
   `openai/gpt-oss-120b`). `llama-3.1-8b-instant` is retired on Groq and must be
   removed from `.env`.
@@ -113,10 +120,11 @@ failure, not a model failure. Pre-warm the model on client init (one-token
   mid-run.
 
 ### Drafting budget & model size (locked 2026-12-13)
-1. **Drafting uses the smallest local Qwen model that produces acceptable quality if
-   the primary draft model times out (`llm_draft_timeout_s = 120`, fallback
-   `llm_draft_fallback_model = qwen3.5:4b` at `llm_draft_retry_timeout_s = 90`).**
-   Waiting 420s+ per person breaks the feedback loop; falling back to `qwen3.5:4b`
-   keeps drafts completing reliably within budget.
+1. **In-pipeline drafting uses fast local Qwen models (`KONNEKT_LLM_DRAFT_MODEL = qwen3.5:4b`
+   with `llm_draft_timeout_s = 120`, falling back to `llm_draft_fallback_model = qwen3.5:2b`
+   at `llm_draft_retry_timeout_s = 90`).**
+   Waiting 120s+ per person on `Qwythos-9B` breaks the pipeline loop; `qwen3.5:4b`
+   (`~45–50s`) and `qwen3.5:2b` (`~20s`) with `think: false` keep in-pipeline
+   drafts reliable, reserving `Qwythos-9B` strictly for post-run ledger analysis.
 2. **`llm_draft_max_tokens = 600` is a hard cap.** Draft prompts are emails, not
    essays, and person context is truncated at `MAX_PERSON_CONTEXT_CHARS = 1500`.
