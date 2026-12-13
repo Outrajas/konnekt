@@ -80,6 +80,11 @@ async def discover_company_jobs(
         if ats:
             jobs = await fetch_jobs(ats[0], ats[1], company.name, company.domain, fetcher=router)
             return [match_job(job, profile) for job in jobs]
+        if any("myworkdayjobs.com" in link.url.lower() for link in links):
+            log.info("careers: stopping discovery on unsupported Workday ATS %s", page.final_url)
+            return []
+        if path == "/":
+            continue
         jobs = parse_careers_page(page.html, company.name, company.domain, page.final_url)
         if jobs:
             return [

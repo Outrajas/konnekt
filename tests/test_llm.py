@@ -220,7 +220,7 @@ async def test_remote_exhaustion_switches_to_local_in_perpetuity(tmp_path) -> No
 
     with respx.mock(assert_all_called=False) as mock:
         remote_route = mock.post("https://llm.example/v1/chat/completions")
-        local_route = mock.post("http://127.0.0.1:11434/v1/chat/completions")
+        local_route = mock.post("http://127.0.0.1:11434/api/chat")
 
         def remote_side_effect(_request):
             nonlocal remote_calls
@@ -230,7 +230,7 @@ async def test_remote_exhaustion_switches_to_local_in_perpetuity(tmp_path) -> No
         def local_side_effect(_request):
             nonlocal local_calls
             local_calls += 1
-            return response('{"ok": true}')
+            return Response(200, json={"message": {"content": '{"ok": true}'}})
 
         remote_route.side_effect = remote_side_effect
         local_route.side_effect = local_side_effect
@@ -268,8 +268,8 @@ async def test_remote_disabled_uses_local_only(tmp_path) -> None:
     )
     client = LLMClient(s)
     with respx.mock(assert_all_called=True) as mock:
-        local_route = mock.post("http://127.0.0.1:11434/v1/chat/completions").mock(
-            return_value=response('{"ok": true}')
+        local_route = mock.post("http://127.0.0.1:11434/api/chat").mock(
+            return_value=Response(200, json={"message": {"content": '{"ok": true}'}})
         )
         res = await client.chat_json("sys", "only-local", Ping)
         assert res.ok
@@ -293,8 +293,11 @@ async def test_local_timeout_retries_local_never_remote(tmp_path) -> None:
 
     client = LLMClient(s, sleep=no_sleep)
     with respx.mock(assert_all_called=True) as mock:
-        local_route = mock.post("http://127.0.0.1:11434/v1/chat/completions").mock(
-            side_effect=[httpx.ReadTimeout("timeout 1"), response('{"ok": true}')]
+        local_route = mock.post("http://127.0.0.1:11434/api/chat").mock(
+            side_effect=[
+                httpx.ReadTimeout("timeout 1"),
+                Response(200, json={"message": {"content": '{"ok": true}'}}),
+            ]
         )
         res = await client.chat_json("sys", "retry-local", Ping)
         assert res.ok
@@ -311,8 +314,8 @@ async def test_warm_up_local_pings_normalized_url(tmp_path) -> None:
     )
     client = LLMClient(s)
     with respx.mock(assert_all_called=True) as mock:
-        route = mock.post("http://127.0.0.1:11434/v1/chat/completions").mock(
-            return_value=response("ok")
+        route = mock.post("http://127.0.0.1:11434/api/chat").mock(
+            return_value=Response(200, json={"message": {"content": "ok"}})
         )
         assert await client.warm_up_local() is True
         assert route.call_count == 1
@@ -343,20 +346,27 @@ async def test_draft_max_tokens_and_timeout_fallback(tmp_path) -> None:
     seen_payloads: list[dict] = []
 
     with respx.mock(assert_all_called=True) as mock:
-        route = mock.post("http://127.0.0.1:11434/v1/chat/completions")
+        v1_route = mock.post("http://127.0.0.1:11434/v1/chat/completions")
+        api_route = mock.post("http://127.0.0.1:11434/api/chat")
 
-        def side_effect(request):
+        def v1_side_effect(request):
             payload = json.loads(request.content.decode("utf-8"))
             seen_payloads.append(payload)
-            if len(seen_payloads) == 1:
-                raise httpx.ReadTimeout("slow primary draft model")
-            return response('{"ok": true}')
+            raise httpx.ReadTimeout("slow primary draft model")
 
-        route.side_effect = side_effect
+        def api_side_effect(request):
+            payload = json.loads(request.content.decode("utf-8"))
+            seen_payloads.append(payload)
+            assert payload.get("think") is False
+            assert payload.get("options", {}).get("num_predict") == 600
+            return Response(200, json={"message": {"content": '{"ok": true}'}})
+
+        v1_route.side_effect = v1_side_effect
+        api_route.side_effect = api_side_effect
         res = await client.chat_json("sys", "draft-user", Ping, role="drafting")
         assert res.ok
         assert [p["model"] for p in seen_payloads] == ["Qwythos-9B", "qwen3.5:4b"]
-        assert all(p.get("max_tokens") == 600 for p in seen_payloads)
+        assert seen_payloads[0].get("max_tokens") == 600
 
 
 @pytest.mark.asyncio
@@ -374,25 +384,63 @@ async def test_http_400_falls_back_without_marking_exhausted(tmp_path, caplog) -
 
     with caplog.at_level(logging.ERROR), respx.mock(assert_all_called=True) as mock:
         remote = mock.post("https://llm.example/v1/chat/completions")
-        local = mock.post("http://127.0.0.1:11434/v1/chat/completions")
+        local = mock.post("http://127.0.0.1:11434/api/chat")
 
         def remote_side_effect(_request):
             nonlocal remote_calls
             remote_calls += 1
             if remote_calls == 1:
-                return Response(400, text='{"error": {"message": "context length exceeded"}}')
+                return Response(400, text='{"error": {"message": "bad prompt schema"}}')
             return response('{"ok": true}')
 
         remote.side_effect = remote_side_effect
-        local.mock(return_value=response('{"ok": true}'))
+        local.mock(return_value=Response(200, json={"message": {"content": '{"ok": true}'}}))
 
         # Call 1: 400 on remote -> logs 400 body & falls back to local, NOT exhausted
         r1 = await client.chat_json("sys", "too-long", Ping)
         assert r1.ok
         assert client._remote_exhausted_today() is False
-        assert "context length exceeded" in caplog.text
+        assert "bad prompt schema" in caplog.text
 
         # Call 2: remote IS still attempted because 400 != quota exhaustion
         r2 = await client.chat_json("sys", "short", Ping)
         assert r2.ok
         assert remote_calls == 2
+
+
+@pytest.mark.asyncio
+async def test_groq_json_validate_failed_retries_without_response_format(tmp_path) -> None:
+    import json
+
+    s = make_settings(tmp_path).model_copy(
+        update={
+            "llm_model": "openai/gpt-oss-20b",
+            "llm_remote_enabled": True,
+        }
+    )
+    client = LLMClient(s)
+    payloads: list[dict] = []
+
+    with respx.mock(assert_all_called=True) as mock:
+        remote = mock.post("https://llm.example/v1/chat/completions")
+
+        def side_effect(request):
+            payload = json.loads(request.content.decode("utf-8"))
+            payloads.append(payload)
+            if "response_format" in payload:
+                return Response(
+                    400,
+                    text=(
+                        '{"error":{"code":"json_validate_failed",'
+                        '"message":"Failed to generate JSON"}}'
+                    ),
+                )
+            return response('{"ok": true}')
+
+        remote.side_effect = side_effect
+        res = await client.chat_json("sys", "draft-user", Ping, role="drafting")
+        assert res.ok
+        assert len(payloads) == 2
+        assert "response_format" in payloads[0]
+        assert "response_format" not in payloads[1]
+        assert "max_tokens" not in payloads[1]

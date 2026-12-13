@@ -68,3 +68,42 @@ def test_404_and_page_not_found_skipped() -> None:
         )
     )
     assert jobs == []
+
+
+def test_discovery_stops_on_workday_and_skips_homepage_headings() -> None:
+    import asyncio
+    from types import SimpleNamespace
+
+    from konnekt.models import OperatorProfile
+    from konnekt.stages.discovery import CompanyInput, discover_company_jobs
+
+    seen_urls: list[str] = []
+
+    class FakeFetcher:
+        async def fetch(self, url: str):
+            seen_urls.append(url)
+            if url.endswith("/careers"):
+                return SimpleNamespace(
+                    url=url,
+                    final_url=url,
+                    status=200,
+                    html='<html><body><a href="https://acme.wd5.myworkdayjobs.com/ext">Open</a></body></html>',
+                    tier=1,
+                )
+            return SimpleNamespace(
+                url=url,
+                final_url=url,
+                status=200,
+                html="<html><body><h2>Sovereign AI Platform</h2></body></html>",
+                tier=1,
+            )
+
+    jobs = asyncio.run(
+        discover_company_jobs(
+            CompanyInput("Acme", "acme.com"),
+            OperatorProfile(skills=["python"], target_titles=["ml engineer"]),
+            fetcher=FakeFetcher(),
+        )
+    )
+    assert jobs == []
+    assert seen_urls == ["https://acme.com/careers"]

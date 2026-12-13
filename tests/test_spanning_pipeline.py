@@ -184,8 +184,8 @@ async def test_tiered_local_llm_falls_back_to_cloud_on_connect_error(tmp_path: P
         cloud = mock.post("https://cloud.example/v1/chat/completions").mock(
             side_effect=ConnectError("refused")
         )
-        local = mock.post("http://127.0.0.1:11434/v1/chat/completions").mock(
-            return_value=Response(200, json={"choices": [{"message": {"content": '{"ok": true}'}}]})
+        local = mock.post("http://127.0.0.1:11434/api/chat").mock(
+            return_value=Response(200, json={"message": {"content": '{"ok": true}'}})
         )
         res = await client.chat_json("sys", "usr", _Ping, role="fast")
     assert res.ok is True

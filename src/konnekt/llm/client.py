@@ -58,6 +58,18 @@ def _normalize_local_base(url: str) -> str:
     return cleaned
 
 
+def _ollama_root(base_url: str) -> str:
+    cleaned = base_url.strip().rstrip("/")
+    if cleaned.endswith("/v1"):
+        return cleaned[:-3]
+    return cleaned
+
+
+def _is_reasoning_model(model: str) -> bool:
+    lower = (model or "").lower()
+    return any(tok in lower for tok in ("gpt-oss", "qwen3", "deepseek-r1"))
+
+
 class _RetryableRequest(Exception):
     def __init__(
         self, message: str, delay_seconds: float, *, status_code: int | None = None
@@ -301,15 +313,27 @@ class LLMClient:
         )
         try:
             async with httpx.AsyncClient(timeout=timeout) as client:
-                resp = await client.post(
-                    f"{base_url}/chat/completions",
-                    headers={"Authorization": f"Bearer {api_key}"},
-                    json={
-                        "model": target_model,
-                        "messages": [{"role": "user", "content": "ping"}],
-                        "max_tokens": 1,
-                    },
-                )
+                if "qwen3" in target_model.lower():
+                    resp = await client.post(
+                        f"{_ollama_root(base_url)}/api/chat",
+                        json={
+                            "model": target_model,
+                            "messages": [{"role": "user", "content": "ping"}],
+                            "stream": False,
+                            "think": False,
+                            "options": {"num_predict": 1},
+                        },
+                    )
+                else:
+                    resp = await client.post(
+                        f"{base_url}/chat/completions",
+                        headers={"Authorization": f"Bearer {api_key}"},
+                        json={
+                            "model": target_model,
+                            "messages": [{"role": "user", "content": "ping"}],
+                            "max_tokens": 1,
+                        },
+                    )
             return resp.status_code < 400
         except httpx.HTTPError as exc:
             log.warning("Local LLM warm-up failed for %s: %s", target_model, exc)
@@ -623,16 +647,20 @@ class LLMClient:
         max_attempts: int | None = None,
     ) -> str:
         headers = {"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"}
+        is_local = _is_local_url(base_url)
+        use_ollama_native = is_local and "qwen3" in (model or "").lower()
+        include_max_tokens = (
+            max_tokens is not None and not (not is_local and _is_reasoning_model(model))
+        )
         body: dict[str, object] = {
             "model": model,
             "messages": messages,
             "temperature": temperature,
             "response_format": {"type": "json_object"},
         }
-        if max_tokens is not None:
+        if include_max_tokens and max_tokens is not None:
             body["max_tokens"] = max_tokens
         endpoint = f"{base_url}/chat/completions"
-        is_local = _is_local_url(base_url)
         request_timeout = (
             float(timeout_override)
             if timeout_override is not None
@@ -646,15 +674,17 @@ class LLMClient:
             )
         )
         format_supported = True
+        native_supported = use_ollama_native
+        cap_active = include_max_tokens
 
         async def send_one_attempt(attempt_number: int) -> str:
-            nonlocal format_supported
+            nonlocal format_supported, native_supported, cap_active
             attempt_timeout = (
                 max(request_timeout, 240.0)
-                if (is_local and attempt_number > 1)
+                if (is_local and attempt_number > 1 and timeout_override is None)
                 else request_timeout
             )
-            for _ in range(2):
+            for _ in range(3):
                 if not is_local:
                     await self.bucket.acquire()
                     self._increment_daily_count()
@@ -662,11 +692,27 @@ class LLMClient:
                     cooldown = float(getattr(self.settings, "llm_cooldown_seconds", 0.0) or 0.0)
                     if cooldown > 0:
                         await self.sleep(cooldown)
-                request_body = (
-                    body
-                    if format_supported
-                    else {k: v for k, v in body.items() if k != "response_format"}
-                )
+                if native_supported:
+                    target_url = f"{_ollama_root(base_url)}/api/chat"
+                    options: dict[str, object] = {"temperature": temperature}
+                    if cap_active and max_tokens is not None:
+                        options["num_predict"] = max_tokens
+                    request_body: dict[str, object] = {
+                        "model": model,
+                        "messages": messages,
+                        "stream": False,
+                        "think": False,
+                        "options": options,
+                    }
+                    req_headers = {"Content-Type": "application/json"}
+                else:
+                    target_url = endpoint
+                    request_body = dict(body)
+                    if not format_supported:
+                        request_body.pop("response_format", None)
+                    if not cap_active:
+                        request_body.pop("max_tokens", None)
+                    req_headers = headers
                 try:
                     async with httpx.AsyncClient(timeout=attempt_timeout) as client:
                         if is_local:
@@ -675,11 +721,11 @@ class LLMClient:
                             )
                             async with lock:
                                 response = await client.post(
-                                    endpoint, headers=headers, json=request_body
+                                    target_url, headers=req_headers, json=request_body
                                 )
                         else:
                             response = await client.post(
-                                endpoint, headers=headers, json=request_body
+                                target_url, headers=req_headers, json=request_body
                             )
                 except httpx.ConnectError as exc:
                     if is_local:
@@ -691,6 +737,9 @@ class LLMClient:
                     raise _RetryableRequest(
                         f"LLM transport failed: {exc}", 0.5 * (2 ** (attempt_number - 1))
                     ) from exc
+                if native_supported and response.status_code == 404:
+                    native_supported = False
+                    continue
                 unsupported_mode = _unsupported_json_mode(response.text)
                 if response.status_code == 400 and format_supported and unsupported_mode:
                     format_supported = False
@@ -720,7 +769,14 @@ class LLMClient:
                     raise LLMOutputError(f"LLM provider returned HTTP {response.status_code}")
                 try:
                     payload = response.json()
-                    content = payload["choices"][0]["message"]["content"]
+                    if native_supported and "message" in payload:
+                        message_obj = payload["message"]
+                    else:
+                        message_obj = payload["choices"][0]["message"]
+                    content = message_obj["content"]
+                    if not content and message_obj.get("reasoning") and cap_active:
+                        cap_active = False
+                        continue
                 except (ValueError, KeyError, IndexError, TypeError) as exc:
                     raise LLMOutputError(
                         "LLM provider response is missing message content"
@@ -786,7 +842,14 @@ def _strip_fence(content: str) -> str:
 
 def _unsupported_json_mode(message: str) -> bool:
     lower = message.lower()
-    return "response_format" in lower or "json_object" in lower or "json mode" in lower
+    return (
+        "response_format" in lower
+        or "json_object" in lower
+        or "json mode" in lower
+        or "json_validate_failed" in lower
+        or "failed to validate json" in lower
+        or "failed to generate json" in lower
+    )
 
 
 def _retry_delay(response: httpx.Response, attempt: int) -> float:
