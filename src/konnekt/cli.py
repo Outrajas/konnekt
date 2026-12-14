@@ -785,6 +785,11 @@ def run_all_command(
         "--require-verified",
         help="Only draft contacts with verified ('send') email addresses.",
     ),
+    osint: bool = typer.Option(
+        False,
+        "--osint",
+        help="Run professional-profile OSINT enrichment (theHarvester + Maigret).",
+    ),
     live: bool = typer.Option(
         False,
         "--live",
@@ -1011,6 +1016,7 @@ def run_all_command(
             use_search=search,
             use_research=research,
             include_unverified=not require_verified,
+            osint_enabled=True if osint else None,
             progress=live_progress if live else None,
         )
     )

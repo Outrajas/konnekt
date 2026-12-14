@@ -207,7 +207,13 @@ def test_tandem_osint_off_returns_empty(monkeypatch):
 def test_tandem_osint_enabled_with_missing_binaries(monkeypatch, tmp_path):
     """With OSINT on but no binaries, graceful empty results + cache dirs written."""
     monkeypatch.setenv("KONNEKT_OSINT_ENABLED", "true")
-    monkeypatch.setattr("konnekt.osint._binary.resolve_binary", lambda n: None)
+    for mod_path in (
+        "konnekt.osint._binary.resolve_binary",
+        "konnekt.osint.harvester.resolve_binary",
+        "konnekt.osint.maigret.resolve_binary",
+        "konnekt.osint.holehe.resolve_binary",
+    ):
+        monkeypatch.setattr(mod_path, lambda n: None)
 
     from konnekt.stages import osint_enrich as _oe
     monkeypatch.setattr(_oe, "_OSINT_CACHE_ROOT", tmp_path)
@@ -220,3 +226,191 @@ def test_tandem_osint_enabled_with_missing_binaries(monkeypatch, tmp_path):
     assert domain_data["domain"] == "test.com"
     assert (tmp_path / "test.com").exists()
     assert _oe.load_cached_profiles("test.com") == {}
+
+
+def test_osint_holehe_disabled_by_default(monkeypatch):
+    monkeypatch.delenv("KONNEKT_OSINT_HOLEHE_ENABLED", raising=False)
+    from konnekt.osint._settings import OSINTSettings
+    s = OSINTSettings.from_env()
+    assert s.holehe_enabled is False
+    assert s.timeout_s == 30
+
+
+def test_maigret_host_match_does_not_false_reject_phoenix():
+    from konnekt.osint.maigret import _is_professional
+    # GitHub URL on a handle or domain shouldn't be rejected by substring "x.com" in "phoenix.com"
+    assert _is_professional("https://github.com/phoenix")
+    assert not _is_professional("https://phoenix.com/a")
+    assert not _is_professional("https://x.com/someone")
+
+
+def test_corroborates_person():
+    from konnekt.osint import ProfessionalProfile, corroborates_person
+    match_name = ProfessionalProfile(
+        platform="GitHub",
+        url="https://github.com/umeshsachdev",
+        display_name="Umesh Sachdev",
+        bio="Building enterprise AI",
+    )
+    match_company = ProfessionalProfile(
+        platform="GitHub",
+        url="https://github.com/u_dev",
+        display_name="u_dev",
+        bio="Engineer at Uniphore",
+    )
+    unrelated = ProfessionalProfile(
+        platform="GitHub",
+        url="https://github.com/random",
+        display_name="Random User",
+        bio="Loves cooking",
+    )
+    assert corroborates_person(
+        match_name, "Umesh Sachdev", company_name="Uniphore", domain="uniphore.com"
+    )
+    assert corroborates_person(
+        match_company, "Umesh Sachdev", company_name="Uniphore", domain="uniphore.com"
+    )
+    assert not corroborates_person(
+        unrelated, "Umesh Sachdev", company_name="Uniphore", domain="uniphore.com"
+    )
+
+
+def test_harvester_inspect_domain_cwd_and_role_filter(monkeypatch, tmp_path):
+    import json
+
+    from konnekt.osint.harvester import HarvesterClient
+
+    monkeypatch.setattr("konnekt.osint.harvester.resolve_binary", lambda n: "/fake/theHarvester")
+    calls = []
+
+    def fake_run(cmd, *, capture_output, text, timeout, cwd):
+        calls.append((cmd, cwd))
+        out = {
+            "emails": [
+                "support@acme.com",
+                "qforsalessupport@acme.com",
+                "jane.doe@acme.com",
+                "john.smith@acme.com",
+                "bob.jones@other.com",
+            ],
+            "hosts": ["careers.acme.com"],
+        }
+        (tmp_path / "harvester_marker").write_text("ok", encoding="utf-8")
+        from pathlib import Path as _P
+        (_P(cwd) / "harvester.json").write_text(json.dumps(out), encoding="utf-8")
+        class _Proc:
+            returncode = 0
+            stderr = ""
+        return _Proc()
+
+    monkeypatch.setattr("konnekt.osint.harvester.subprocess.run", fake_run)
+    hv = HarvesterClient(timeout_s=15)
+    res = hv.inspect_domain("acme.com")
+    assert len(calls) == 1
+    assert calls[0][1] is not None
+    assert "careers.acme.com" in res["hosts"]
+    assert res["patterns"] == {"first.last": 1.0}
+
+
+def test_persist_osint_to_db_and_rank_patterns(tmp_path):
+    from konnekt.db import connect, init_schema
+    from konnekt.stages.osint_enrich import persist_domain_patterns_to_db, persist_profiles_to_db
+    from konnekt.tools.email_patterns import rank_patterns
+
+    db_path = tmp_path / "osint.db"
+    conn = connect(db_path)
+    init_schema(conn)
+    conn.execute(
+        "INSERT INTO company(name, domain, created_at) "
+        "VALUES ('Acme', 'acme.com', '2026-01-01T00:00:00Z')"
+    )
+    cid = conn.execute("SELECT last_insert_rowid()").fetchone()[0]
+    conn.execute(
+        "INSERT INTO person(company_id, first_name, last_name, created_at, updated_at) "
+        "VALUES (?, 'Jane', 'Doe', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')",
+        (cid,),
+    )
+    pid = conn.execute("SELECT last_insert_rowid()").fetchone()[0]
+    conn.commit()
+    conn.close()
+
+    learned = persist_domain_patterns_to_db(
+        db_path,
+        "acme.com",
+        {"patterns": {"first_last": 1.0}, "emails": ["jane_doe@acme.com"]},
+    )
+    assert learned == "first_last"
+    ranked = rank_patterns("acme.com", db=db_path)
+    assert ranked[0] == "first_last"
+
+    inserted = persist_profiles_to_db(
+        db_path,
+        company_id=cid,
+        person_ids_by_name={"Jane Doe": pid},
+        profiles_map={
+            "Jane Doe": [
+                {
+                    "platform": "GitHub",
+                    "url": "https://github.com/janedoe",
+                    "bio": "Acme AI",
+                    "corroborated": True,
+                },
+                {
+                    "platform": "GitHub",
+                    "url": "https://github.com/other",
+                    "bio": "Unrelated",
+                    "corroborated": False,
+                },
+            ]
+        },
+    )
+    assert inserted == 1
+    conn = connect(db_path)
+    rows = conn.execute(
+        "SELECT kind, value, professional FROM evidence WHERE person_id=?", (pid,)
+    ).fetchall()
+    conn.close()
+    assert len(rows) == 1
+    assert rows[0]["kind"] == "github"
+    assert rows[0]["professional"] == 1
+    assert "https://github.com/janedoe" in rows[0]["value"]
+
+
+def test_run_all_help_shows_osint_flag():
+    import re
+
+    from typer.testing import CliRunner
+
+    from konnekt.cli import app
+
+    runner = CliRunner()
+    res = runner.invoke(app, ["run-all", "--help"])
+    assert res.exit_code == 0
+    clean = re.sub(r"\x1b\[[0-9;]*m", "", res.output)
+    assert "--osint" in clean
+
+
+def test_run_full_e2e_dry_run_with_osint_enabled(tmp_path):
+    import asyncio
+
+    from konnekt.config import Settings
+    from konnekt.stages.e2e import run_full_e2e
+
+    db_path = tmp_path / "e2e_osint.db"
+    s = Settings(db_path=db_path, _env_file=None)
+    res = asyncio.run(
+        run_full_e2e(
+            s,
+            board=None,
+            max_companies=1,
+            dry_run=True,
+            use_search=False,
+            use_research=False,
+            osint_enabled=True,
+        )
+    )
+    assert res is not None
+    assert all(st.ok for st in res.stages), [(st.name, st.detail) for st in res.stages]
+    stage_names = [st.name for st in res.stages]
+    assert "people" in stage_names
+    assert "draft" in stage_names

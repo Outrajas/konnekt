@@ -29,16 +29,16 @@ class OSINTSettings:
 
     enabled: bool = False
     maigret_enabled: bool = True
-    holehe_enabled: bool = True
+    holehe_enabled: bool = False
     harvester_enabled: bool = True
-    timeout_s: int = 60
+    timeout_s: int = 30
 
     @classmethod
     def from_env(cls) -> OSINTSettings:
         return cls(
             enabled=_env_bool("KONNEKT_OSINT_ENABLED", False),
             maigret_enabled=_env_bool("KONNEKT_OSINT_MAIGRET_ENABLED", True),
-            holehe_enabled=_env_bool("KONNEKT_OSINT_HOLEHE_ENABLED", True),
+            holehe_enabled=_env_bool("KONNEKT_OSINT_HOLEHE_ENABLED", False),
             harvester_enabled=_env_bool("KONNEKT_OSINT_HARVESTER_ENABLED", True),
-            timeout_s=_env_int("KONNEKT_OSINT_TIMEOUT_S", 60),
+            timeout_s=_env_int("KONNEKT_OSINT_TIMEOUT_S", 30),
         )

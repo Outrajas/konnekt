@@ -38,6 +38,23 @@ _REJECTED_DOMAINS: tuple[str, ...] = (
 )
 
 
+_MAIGRET_PROFESSIONAL_SITES: tuple[str, ...] = (
+    "GitHub",
+    "GitHubGist",
+    "GitLab",
+    "Bitbucket",
+    "Kaggle",
+    "Medium",
+    "DevTo",
+    "Hashnode",
+    "StackOverflow",
+    "HuggingFace",
+    "DockerHub",
+    "ORCID",
+    "ResearchGate",
+)
+
+
 @dataclass
 class ProfessionalProfile:
     platform: str
@@ -50,37 +67,71 @@ def _domain_of(url: str) -> str:
     low = url.lower()
     if "://" in low:
         low = low.split("://", 1)[1]
-    host = low.split("/", 1)[0]
+    host = low.split("/", 1)[0].split(":", 1)[0]
     return host[4:] if host.startswith("www.") else host
+
+
+def _host_matches(host: str, domains: tuple[str, ...]) -> bool:
+    return any(host == d or host.endswith("." + d) for d in domains)
 
 
 def _is_professional(url: str) -> bool:
     if not url:
         return False
     domain = _domain_of(url)
-    if any(r in domain for r in _REJECTED_DOMAINS):
+    if _host_matches(domain, _REJECTED_DOMAINS):
         return False
-    return any(p in domain for p in _PROFESSIONAL_DOMAINS)
+    return _host_matches(domain, _PROFESSIONAL_DOMAINS)
+
+
+def corroborates_person(
+    profile: ProfessionalProfile | dict,
+    full_name: str,
+    company_name: str = "",
+    domain: str = "",
+) -> bool:
+    """Return True if profile metadata plausibly matches the target person/company."""
+    if isinstance(profile, dict):
+        disp = str(profile.get("display_name") or "").lower()
+        bio = str(profile.get("bio") or "").lower()
+    else:
+        disp = (profile.display_name or "").lower()
+        bio = (profile.bio or "").lower()
+
+    comp = (company_name or "").strip().lower()
+    dom_stem = (domain or "").strip().lower().split(".", 1)[0]
+    text = f"{disp} {bio}"
+    if comp and len(comp) >= 3 and comp in text:
+        return True
+    if dom_stem and len(dom_stem) >= 4 and dom_stem in text:
+        return True
+
+    tokens = [t.lower() for t in full_name.split() if len(t) >= 2]
+    if len(tokens) >= 2 and all(tok in disp for tok in tokens):
+        return True
+    return False
 
 
 class MaigretClient:
     """Filter Maigret output to professional profiles."""
 
-    def __init__(self, timeout_s: int = 60) -> None:
+    def __init__(self, timeout_s: int = 30) -> None:
         self.timeout_s = timeout_s
 
     def find_professional_profiles(
         self, username_candidates: list[str]
     ) -> list[ProfessionalProfile]:
         results: list[ProfessionalProfile] = []
+        seen_urls: set[str] = set()
         for handle in username_candidates:
             if not handle or len(handle) < 3:
                 continue
             raw = self._run(handle)
             for hit in raw:
                 url = hit.get("url") or ""
-                if not _is_professional(url):
+                if not _is_professional(url) or url in seen_urls:
                     continue
+                seen_urls.add(url)
                 results.append(
                     ProfessionalProfile(
                         platform=hit.get("site", ""),
@@ -101,11 +152,15 @@ class MaigretClient:
             cmd = [
                 binary, username,
                 "--json", "simple",
-                "--timeout", "10",
+                "--timeout", "6",
+                "--retries", "0",
+                "--no-recursion",
                 "--no-color",
                 "--no-progressbar",
                 "--folderoutput", tmp,
             ]
+            for site in _MAIGRET_PROFESSIONAL_SITES:
+                cmd.extend(["--site", site])
             try:
                 proc = subprocess.run(
                     cmd, capture_output=True, text=True,

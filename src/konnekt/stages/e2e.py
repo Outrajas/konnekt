@@ -105,6 +105,7 @@ async def run_full_e2e(
     use_search: bool = False,
     use_research: bool = True,
     include_unverified: bool = True,
+    osint_enabled: bool | None = None,
     llm_client=None,
     fetcher=None,
     progress: Callable[[str, dict[str, object]], None] | None = None,
@@ -211,6 +212,56 @@ async def run_full_e2e(
     announce("stage_end", result.stages[-1].detail)
 
     # ─── Stage C: people ────────────────────────────────────────────────
+    from dataclasses import replace as _replace_dc
+
+    from konnekt.osint import OSINTSettings
+
+    osint_cfg = OSINTSettings.from_env()
+    if osint_enabled is not None:
+        osint_cfg = _replace_dc(osint_cfg, enabled=bool(osint_enabled))
+
+    if osint_cfg.enabled and osint_cfg.harvester_enabled and not dry_run:
+        announce("stage_start", "osint_domain")
+        try:
+            from konnekt.sources.domains import is_synthetic_domain, sql_synthetic_filter
+            from konnekt.stages.osint_enrich import run_osint_domain_hook
+
+            dconn = connect(settings.db_path)
+            try:
+                init_schema(dconn)
+                comp_rows = dconn.execute(
+                    "SELECT domain FROM company WHERE 1=1 "
+                    + sql_synthetic_filter("domain")
+                    + "ORDER BY id DESC LIMIT ?",
+                    (max_companies,),
+                ).fetchall()
+            finally:
+                dconn.close()
+            patterns_found = 0
+            for crow in comp_rows:
+                dom = (crow["domain"] or "").strip().lower()
+                if not dom or is_synthetic_domain(dom):
+                    continue
+                dom_data = await run_osint_domain_hook(settings.db_path, dom, osint_cfg)
+                if dom_data.get("patterns"):
+                    patterns_found += 1
+            result.stages.append(
+                E2EStageResult(
+                    name="osint_domain",
+                    ok=True,
+                    detail=f"{len(comp_rows)} domain(s) scanned, {patterns_found} patterns",
+                )
+            )
+        except Exception as exc:  # noqa: BLE001
+            result.stages.append(
+                E2EStageResult(
+                    name="osint_domain",
+                    ok=False,
+                    detail=f"{type(exc).__name__}: {exc}",
+                )
+            )
+        announce("stage_end", result.stages[-1].detail)
+
     announce("stage_start", "research")
     if use_research:
         try:
@@ -275,6 +326,70 @@ async def run_full_e2e(
         ))
     announce("stage_end", result.stages[-1].detail)
 
+    if osint_cfg.enabled and osint_cfg.maigret_enabled and not dry_run:
+        announce("stage_start", "osint_people")
+        try:
+            from konnekt.sources.domains import sql_synthetic_filter
+            from konnekt.stages.osint_enrich import run_osint_people_hook
+
+            pconn = connect(settings.db_path)
+            try:
+                init_schema(pconn)
+                comp_rows = pconn.execute(
+                    "SELECT id, name, domain FROM company WHERE 1=1 "
+                    + sql_synthetic_filter("domain")
+                    + "ORDER BY id DESC LIMIT ?",
+                    (max_companies,),
+                ).fetchall()
+                by_comp: list[tuple[int, str, str, list[dict]]] = []
+                for crow in comp_rows:
+                    prows = pconn.execute(
+                        "SELECT id, first_name, last_name FROM person WHERE company_id=? "
+                        "ORDER BY id LIMIT ?",
+                        (int(crow["id"]), max_people),
+                    ).fetchall()
+                    if prows:
+                        by_comp.append(
+                            (
+                                int(crow["id"]),
+                                str(crow["name"] or ""),
+                                str(crow["domain"] or ""),
+                                [dict(r) for r in prows],
+                            )
+                        )
+            finally:
+                pconn.close()
+
+            total_profiles = 0
+            persisted_ev = 0
+            for cid, cname, cdom, prows in by_comp:
+                pmap, cnt = await run_osint_people_hook(
+                    settings.db_path,
+                    company_id=cid,
+                    company_name=cname,
+                    domain=cdom,
+                    people_rows=prows,
+                    settings=osint_cfg,
+                )
+                total_profiles += sum(len(v) for v in pmap.values())
+                persisted_ev += cnt
+            result.stages.append(
+                E2EStageResult(
+                    name="osint_people",
+                    ok=True,
+                    detail=f"{total_profiles} profiles found, {persisted_ev} corroborated",
+                )
+            )
+        except Exception as exc:  # noqa: BLE001
+            result.stages.append(
+                E2EStageResult(
+                    name="osint_people",
+                    ok=False,
+                    detail=f"{type(exc).__name__}: {exc}",
+                )
+            )
+        announce("stage_end", result.stages[-1].detail)
+
     # ─── Stage E: email ─────────────────────────────────────────────────
     announce("stage_start", "email")
     try:
@@ -301,6 +416,68 @@ async def run_full_e2e(
             name="email", ok=False, detail=f"{type(exc).__name__}: {exc}",
         ))
     announce("stage_end", result.stages[-1].detail)
+
+    if osint_cfg.enabled and osint_cfg.holehe_enabled and not dry_run:
+        announce("stage_start", "osint_email")
+        try:
+            import asyncio as _asyncio
+
+            from konnekt.stages.osint_enrich import enrich_email_osint
+
+            econn = connect(settings.db_path)
+            try:
+                init_schema(econn)
+                erows = econn.execute(
+                    "SELECT ec.id, ec.email, ec.notes, c.domain FROM email_candidate ec "
+                    "JOIN person p ON p.id=ec.person_id JOIN company c ON c.id=p.company_id "
+                    "GROUP BY ec.person_id ORDER BY MAX(ec.confidence) DESC LIMIT ?",
+                    (max_people * max_companies,),
+                ).fetchall()
+            finally:
+                econn.close()
+
+            by_dom: dict[str, list[dict]] = {}
+            for er in erows:
+                by_dom.setdefault(str(er["domain"] or ""), []).append(dict(er))
+
+            hits = 0
+            for cdom, cands in by_dom.items():
+                signals = await _asyncio.to_thread(
+                    enrich_email_osint, cands, cdom, osint_cfg
+                )
+                if signals:
+                    uconn = connect(settings.db_path)
+                    try:
+                        for c in cands:
+                            regs = signals.get(str(c["email"]))
+                            if regs:
+                                hits += 1
+                                old_note = str(c.get("notes") or "").strip()
+                                tag = f"holehe={','.join(regs)}"
+                                new_note = f"{old_note}; {tag}" if old_note else tag
+                                uconn.execute(
+                                    "UPDATE email_candidate SET notes=? WHERE id=?",
+                                    (new_note, int(c["id"])),
+                                )
+                        uconn.commit()
+                    finally:
+                        uconn.close()
+            result.stages.append(
+                E2EStageResult(
+                    name="osint_email",
+                    ok=True,
+                    detail=f"{len(erows)} checked, {hits} with signals",
+                )
+            )
+        except Exception as exc:  # noqa: BLE001
+            result.stages.append(
+                E2EStageResult(
+                    name="osint_email",
+                    ok=False,
+                    detail=f"{type(exc).__name__}: {exc}",
+                )
+            )
+        announce("stage_end", result.stages[-1].detail)
 
     # ─── Stage F: draft ─────────────────────────────────────────────────
     announce("stage_start", "draft")

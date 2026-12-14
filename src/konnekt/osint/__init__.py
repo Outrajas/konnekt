@@ -15,11 +15,16 @@ gracefully at runtime.
 from konnekt.osint._settings import OSINTSettings
 from konnekt.osint.harvester import HarvesterClient
 from konnekt.osint.holehe import HoleheClient
-from konnekt.osint.maigret import MaigretClient, ProfessionalProfile
+from konnekt.osint.maigret import (
+    MaigretClient,
+    ProfessionalProfile,
+    corroborates_person,
+)
 
 __all__ = [
     "MaigretClient",
     "ProfessionalProfile",
+    "corroborates_person",
     "HoleheClient",
     "HarvesterClient",
     "OSINTSettings",

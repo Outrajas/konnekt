@@ -77,7 +77,7 @@ async def find_emails_for_person(
         return []
 
     try:
-        ranked = rank_patterns(domain)
+        ranked = rank_patterns(domain, db=settings.db_path)
     except Exception:  # noqa: BLE001
         ranked = []
 

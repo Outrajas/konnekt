@@ -171,6 +171,11 @@ async def test_previously_unreachable_sources_individually(tmp_path: Path, monke
     fetcher = Fetcher(settings)
     monkeypatch.setattr(fetcher, "_fetch_tier", fake_fetch_tier)
 
+    async def fake_dorks(*args, **kwargs):
+        return []
+
+    monkeypatch.setattr("konnekt.sources.search_jobs._fetch_search_board_dorks", fake_dorks)
+
     assert len(await fetch_indeed_jobs(prof, fetcher=fetcher)) >= 1
     gd_jobs = await fetch_glassdoor_jobs(prof, fetcher=fetcher)
     assert len(gd_jobs) == 1 and "/job-listing/" in gd_jobs[0].url

@@ -45,10 +45,12 @@ def register_osint_commands(app: typer.Typer) -> None:
         Never touches personal social, data brokers, or breach databases.
         """
         s = OSINTSettings.from_env()
-        typer.echo(
-            f"osint enabled={s.enabled} "
-            "(set KONNEKT_OSINT_ENABLED=true to fully activate)"
-        )
+        if s.enabled:
+            typer.echo("osint enabled=True")
+        else:
+            typer.echo(
+                "osint enabled=False (set KONNEKT_OSINT_ENABLED=true to enable)"
+            )
 
         if "@" in target:
             client = HoleheClient(timeout_s=s.timeout_s)
@@ -72,10 +74,11 @@ def register_osint_commands(app: typer.Typer) -> None:
 
         if domain:
             hv = HarvesterClient(timeout_s=s.timeout_s)
+            dom_data = hv.inspect_domain(domain)
             typer.echo(f"\ntheHarvester results for {domain}:")
-            typer.echo(f"  patterns: {hv.email_patterns(domain)}")
-            typer.echo(f"  emails: {hv.passive_emails(domain)[:5]}")
-            typer.echo(f"  subdomains: {hv.passive_subdomains(domain)[:5]}")
+            typer.echo(f"  patterns: {dom_data.get('patterns', {})}")
+            typer.echo(f"  emails: {dom_data.get('emails', [])[:5]}")
+            typer.echo(f"  subdomains: {dom_data.get('hosts', [])[:5]}")
 
     @app.command("osint-enrich")
     def osint_enrich_command(
