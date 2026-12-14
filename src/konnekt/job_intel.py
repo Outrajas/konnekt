@@ -171,6 +171,38 @@ def extract_salary(text: str) -> SalaryInfo | None:
     return None
 
 
+def passes_pay_floor(
+    salary: SalaryInfo | None,
+    *,
+    min_monthly_inr: int = 20_000,
+) -> bool:
+    """Return True if salary is unpublished or meets >= min_monthly_inr (default 20k INR/mo)."""
+    if salary is None:
+        return True
+    cur = (salary.currency or "").upper()
+    amt = salary.max_amount or salary.min_amount
+    if amt <= 0:
+        return True
+    # Convert period to monthly estimate
+    period = (salary.period or "year").lower()
+    if period == "month":
+        monthly = amt
+    elif period == "year":
+        monthly = amt / 12.0
+    elif period == "day":
+        monthly = amt * 22.0
+    elif period == "hour":
+        monthly = amt * 160.0
+    else:
+        monthly = amt / 12.0
+    if cur in {"INR", ""}:
+        return monthly >= min_monthly_inr
+    # Rough floor for foreign remote pay (USD/EUR/GBP/CAD/AUD >= ~250/mo -> ~20k INR/mo)
+    if cur in {"USD", "EUR", "GBP", "CAD", "AUD"}:
+        return monthly >= max(200.0, min_monthly_inr / 85.0)
+    return True
+
+
 # ---------------- tech stack ----------------
 
 

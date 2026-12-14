@@ -162,3 +162,49 @@ async def test_company_discovery_propagates_blocks_instead_of_trying_more_paths(
     else:
         raise AssertionError("block should stop discovery")
     assert len(router.calls) == 1
+
+
+def test_remote_boost_and_20k_pay_floor() -> None:
+    from konnekt.job_intel import SalaryInfo, passes_pay_floor
+    from konnekt.sources.consolidated import is_excluded_low_value_company
+    from konnekt.sources.wellfound import filter_jobs_for_operator
+
+    profile = OperatorProfile(
+        skills=["python"],
+        target_titles=["ai engineer"],
+        location_preferences=["remote", "India"],
+    )
+    remote_job = Job(
+        company="RemoteCo",
+        domain="remoteco.ai",
+        title="AI Engineer",
+        url="https://remoteco.ai/jobs/1",
+        location="Remote - Worldwide",
+        description="Python LLM role",
+        source="remotive",
+    )
+    onsite_job = Job(
+        company="OnsiteCo",
+        domain="onsiteco.ai",
+        title="AI Engineer",
+        url="https://onsiteco.ai/jobs/1",
+        location="Mumbai",
+        description="Python LLM role",
+        source="instahyre",
+    )
+    m_rem = match_job(remote_job, profile)
+    m_on = match_job(onsite_job, profile)
+    assert m_rem.remote is True
+    assert "remote match" in m_rem.match_reasons
+    assert m_rem.match_score > m_on.match_score
+    assert len(filter_jobs_for_operator([remote_job])) == 1
+
+    assert passes_pay_floor(None, min_monthly_inr=20_000) is True
+    assert passes_pay_floor(
+        SalaryInfo(20_000, 25_000, "INR", "month", "20k"), min_monthly_inr=20_000
+    )
+    assert not passes_pay_floor(
+        SalaryInfo(15_000, 18_000, "INR", "month", "15k"), min_monthly_inr=20_000
+    )
+    assert not is_excluded_low_value_company("GoodCo", "Intern stipend Rs 22,000/month")[0]
+    assert is_excluded_low_value_company("GoodCo", "Intern stipend Rs 15,000/month")[0]

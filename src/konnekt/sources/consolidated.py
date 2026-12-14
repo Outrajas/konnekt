@@ -450,9 +450,9 @@ def is_excluded_low_value_company(
     company: str,
     pay_amount: str = "",
     *,
-    min_monthly_inr: int = 30000,
+    min_monthly_inr: int = 20000,
 ) -> tuple[bool, str]:
-    """Exclude WITCH / low-leverage IT-services firms and documented <30K/month internships."""
+    """Exclude WITCH / low-leverage IT-services firms and documented <20K/month internships."""
     low_comp = (company or "").strip().lower()
     for term in _EXCLUDED_SERVICES_OR_WITCH:
         if re.search(rf"\b{re.escape(term)}\b", low_comp):
@@ -469,7 +469,7 @@ def is_excluded_low_value_company(
 def filter_high_value_leads(
     leads: list[OutreachReadyLead],
     *,
-    min_monthly_inr: int = 30000,
+    min_monthly_inr: int = 20000,
 ) -> list[OutreachReadyLead]:
     """Keep only non-services/non-WITCH leads meeting the minimum stipend bar."""
     kept: list[OutreachReadyLead] = []

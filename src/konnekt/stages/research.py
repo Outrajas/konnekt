@@ -783,12 +783,19 @@ async def run_research(
     conn = connect(settings.db_path)
     init_schema(conn)
     rows = conn.execute(
-        """SELECT DISTINCT c.name, c.domain
+        """SELECT c.name, c.domain
            FROM company c
            LEFT JOIN job j ON j.company_id=c.id
+           LEFT JOIN research_run rr ON rr.company_id=c.id
            WHERE (j.id IS NOT NULL AND (j.profile_id=? OR j.profile_id IS NULL))
               OR c.source='csv'
-           ORDER BY c.name""",
+           GROUP BY c.id, c.name, c.domain
+           ORDER BY
+               CASE WHEN COUNT(rr.id) = 0 THEN 0 ELSE 1 END ASC,
+               MAX(CASE WHEN LOWER(COALESCE(j.location, '') || ' ' || COALESCE(j.title, ''))
+                   LIKE '%remote%' THEN 1 ELSE 0 END) DESC,
+               COALESCE(MAX(j.match_score), 0) DESC,
+               c.id DESC""",
         (profile_id,),
     ).fetchall()
     conn.close()

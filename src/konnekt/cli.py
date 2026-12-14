@@ -863,7 +863,9 @@ def run_all_command(
         jan_start=jan_start,
     )
 
-    if not dry_run and (research or search or board or resolve):
+    effective_boards = list(board) if board else (["all"] if companies is None else [])
+
+    if not dry_run and (research or search or effective_boards or resolve):
         _ensure_searxng_ready(settings, dry_run=dry_run)
 
     report = run_setup(settings, root=Path.cwd())
@@ -916,10 +918,10 @@ def run_all_command(
                 f"(new={c_stats.jobs_created}, updated={c_stats.jobs_updated})"
             )
 
-    if board and not dry_run:
+    if effective_boards and not dry_run:
         board_jobs = _asyncio.run(
             _discover_selected_boards(
-                board,
+                effective_boards,
                 op_profile,
                 Fetcher(settings),
                 bangalore=bangalore,
@@ -1600,8 +1602,10 @@ async def _discover_selected_boards(
     bangalore: bool = False,
     jan_start: bool = False,
 ) -> list:
+    from konnekt.job_intel import extract_salary, passes_pay_floor
     from konnekt.sources.consolidated import filter_bangalore_january
     from konnekt.sources.wellfound import filter_jobs_for_operator as _filter_ops
+    from konnekt.stages.matching import match_job
 
     board_fetchers = _board_dispatch(
         board_india=board_india,
@@ -1626,10 +1630,16 @@ async def _discover_selected_boards(
             )
             if bangalore or jan_start:
                 board_jobs = filter_bangalore_january(board_jobs, bangalore_only=bangalore)
-            collected.extend(board_jobs)
+            scored_jobs = []
+            for j in board_jobs:
+                sal = extract_salary(j.description or "")
+                if not passes_pay_floor(sal, min_monthly_inr=20_000):
+                    continue
+                scored_jobs.append(match_job(j, op_profile))
+            collected.extend(scored_jobs)
             console.print(
-                f"  {board_name}: {len(board_jobs)} jobs"
-                + (f" (filtered from {raw_count})" if raw_count != len(board_jobs) else "")
+                f"  {board_name}: {len(scored_jobs)} jobs"
+                + (f" (filtered from {raw_count})" if raw_count != len(scored_jobs) else "")
             )
         except Exception as exc:  # noqa: BLE001
             console.print(f"  {board_name}: error {type(exc).__name__}: {exc}")
@@ -1639,6 +1649,7 @@ async def _discover_selected_boards(
         if j.url not in seen:
             seen.add(j.url)
             unique.append(j)
+    unique.sort(key=lambda j: (bool(j.remote), float(j.match_score)), reverse=True)
     return unique
 
 

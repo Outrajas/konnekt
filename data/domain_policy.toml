@@ -13,9 +13,9 @@ enabled = true
 
 ["linkedin.com"]
 enabled = true
-min_delay_s = 10
-max_delay_s = 25
-daily_cap = 120
+min_delay_s = 5.0
+max_delay_s = 12.0
+daily_cap = 150
 max_tier = 3
 obey_robots = false
 allow_challenge_solving = false
@@ -23,18 +23,18 @@ allow_browser = true
 
 ["glassdoor.com"]
 enabled = true
-min_delay_s = 10
-max_delay_s = 25
-daily_cap = 80
+min_delay_s = 5.0
+max_delay_s = 12.0
+daily_cap = 100
 max_tier = 3
 allow_challenge_solving = false
 allow_browser = true
 
 ["indeed.com"]
 enabled = true
-min_delay_s = 8
-max_delay_s = 20
-daily_cap = 120
+min_delay_s = 5.0
+max_delay_s = 10.0
+daily_cap = 150
 max_tier = 3
 allow_challenge_solving = false
 allow_browser = true
@@ -115,8 +115,9 @@ allow_challenge_solving = false
 
 ["instahyre.com"]
 enabled = true
-daily_cap = 30
-max_tier = 1
+daily_cap = 40
+max_tier = 3
+allow_browser = true
 allow_challenge_solving = false
 min_delay_s = 3.0
 
@@ -141,10 +142,11 @@ min_delay_s = 3.0
 
 ["unstop.com"]
 enabled = true
-daily_cap = 20
-max_tier = 1
+daily_cap = 30
+max_tier = 3
+allow_browser = true
 allow_challenge_solving = false
-min_delay_s = 5.0
+min_delay_s = 3.0
 
 
 ["yc-oss.github.io"]

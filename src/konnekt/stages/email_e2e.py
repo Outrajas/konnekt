@@ -271,7 +271,7 @@ async def run_email_e2e(
         rows = conn.execute(
             "SELECT p.*, c.name AS company_name, c.domain AS company_domain "
             "FROM person p JOIN company c ON c.id=p.company_id "
-            "WHERE 1=1 " + sql_synthetic_filter("c.domain") + "ORDER BY c.name, p.id"
+            "WHERE 1=1 " + sql_synthetic_filter("c.domain") + "ORDER BY c.id DESC, p.id"
         ).fetchall()
     finally:
         conn.close()

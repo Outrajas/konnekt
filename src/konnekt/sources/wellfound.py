@@ -347,12 +347,17 @@ def filter_jobs_for_operator(
     out: list[Job] = []
     for job in jobs:
         loc = job.location or ""
+        blob = f"{loc} {job.title or ''}".lower()
+        is_remote = bool(
+            job.remote
+            or any(tok in blob for tok in ("remote", "work from home", "wfh", "anywhere"))
+        )
         is_entry = _job_passes_seniority(job, entry_level_mode)
         if india_always_ok and _is_india_location(loc):
             if not india_requires_entry_level or is_entry:
                 out.append(job)
             continue
-        if allow_remote_entry_level and job.remote and is_entry:
+        if allow_remote_entry_level and is_remote and is_entry:
             out.append(job)
             continue
     return out
