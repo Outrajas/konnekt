@@ -348,17 +348,36 @@ async def run_full_e2e(
                 by_comp: list[tuple[int, str, str, list[dict]]] = []
                 for crow in comp_rows:
                     prows = pconn.execute(
-                        "SELECT id, first_name, last_name FROM person WHERE company_id=? "
+                        "SELECT id, first_name, last_name, title FROM person WHERE company_id=? "
                         "ORDER BY id LIMIT ?",
                         (int(crow["id"]), max_people),
                     ).fetchall()
                     if prows:
+                        pids = [int(r["id"]) for r in prows]
+                        placeholders = ",".join("?" for _ in pids)
+                        ev_rows = pconn.execute(
+                            f"SELECT person_id, value FROM evidence "
+                            f"WHERE person_id IN ({placeholders})",
+                            pids,
+                        ).fetchall()
+                        li_by_pid: dict[int, str] = {}
+                        for er in ev_rows:
+                            val = str(er["value"] or "")
+                            pid_ev = int(er["person_id"])
+                            if "linkedin.com/in/" in val.lower() and pid_ev not in li_by_pid:
+                                li_by_pid[pid_ev] = val
+                        enriched_rows = []
+                        for r in prows:
+                            d = dict(r)
+                            if int(r["id"]) in li_by_pid:
+                                d["linkedin_url"] = li_by_pid[int(r["id"])]
+                            enriched_rows.append(d)
                         by_comp.append(
                             (
                                 int(crow["id"]),
                                 str(crow["name"] or ""),
                                 str(crow["domain"] or ""),
-                                [dict(r) for r in prows],
+                                enriched_rows,
                             )
                         )
             finally:

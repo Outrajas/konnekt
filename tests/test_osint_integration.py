@@ -504,3 +504,95 @@ def test_maigret_extracts_status_ids_and_review_csv_tiebreaks_by_id(monkeypatch,
     with Path(csv_path).open(encoding="utf-8", newline="") as fh:
         rows = list(csv.DictReader(fh))
     assert rows[0]["email"] == "umesh.sachdev@acme.com"
+
+
+def test_option_b_corroboration_signals(monkeypatch, tmp_path):
+    from konnekt.osint import (
+        OSINTSettings,
+        ProfessionalProfile,
+        corroborates_person,
+        fetch_github_corroboration,
+    )
+    from konnekt.stages import osint_enrich as _oe
+
+    # 1. LinkedIn handle match
+    li_prof = ProfessionalProfile(
+        platform="LinkedIn", url="https://www.linkedin.com/in/umesh-sachdev/"
+    )
+    assert corroborates_person(
+        li_prof,
+        "Umesh Sachdev",
+        linkedin_url="https://linkedin.com/in/umesh-sachdev",
+    )
+
+    # 2. Email domain match in bio
+    em_prof = ProfessionalProfile(
+        platform="GitHub",
+        url="https://github.com/u_alias",
+        bio="Reach out: ceo@uniphore.com",
+    )
+    assert corroborates_person(em_prof, "Umesh Sachdev", domain="uniphore.com")
+
+    # 3. Role token match in bio
+    role_prof = ProfessionalProfile(
+        platform="Medium",
+        url="https://medium.com/@frankp",
+        bio="Writing as Chief Technology Officer for enterprise voice platforms",
+    )
+    assert corroborates_person(
+        role_prof,
+        "Frank Pettersen",
+        role_title="Chief Technology and Product Officer",
+    )
+
+    # 4. GitHub org membership match
+    gh_prof = ProfessionalProfile(
+        platform="GitHub",
+        url="https://github.com/u_org_member",
+    )
+    assert corroborates_person(
+        gh_prof,
+        "Umesh Sachdev",
+        company_name="Uniphore",
+        domain="uniphore.com",
+        github_orgs=["uniphore"],
+    )
+
+    # 5. Public GitHub API enrichment inside enrich_people_osint
+    class _Resp:
+        def __init__(self, status_code: int, payload=None):
+            self.status_code = status_code
+            self._payload = payload
+
+        def json(self):
+            return self._payload
+
+    def fake_get(url: str, **_kwargs):
+        if url.endswith("/users/umeshsachdev"):
+            return _Resp(200, {"name": None, "company": "VoiceLab", "bio": None, "blog": ""})
+        if url.endswith("/users/umeshsachdev/orgs"):
+            return _Resp(200, [{"login": "uniphore"}])
+        return _Resp(404, {})
+
+    monkeypatch.setattr("konnekt.osint.maigret.httpx.get", fake_get)
+    gh_info = fetch_github_corroboration(
+        "https://github.com/umeshsachdev", domain="uniphore.com", company_name="Uniphore"
+    )
+    assert "uniphore" in (gh_info.get("github_orgs") or [])
+
+    monkeypatch.setattr(_oe, "_OSINT_CACHE_ROOT", tmp_path)
+    monkeypatch.setattr(
+        "konnekt.osint.maigret.MaigretClient.find_professional_profiles",
+        lambda self, handles: [
+            ProfessionalProfile(platform="GitHub", url="https://github.com/umeshsachdev")
+        ],
+    )
+    s = OSINTSettings(enabled=True, maigret_enabled=True, harvester_enabled=False)
+    enriched = _oe.enrich_people_osint(
+        [{"first_name": "Umesh", "last_name": "Sachdev", "title": "CEO"}],
+        "uniphore.com",
+        settings=s,
+        company_name="Uniphore",
+    )
+    assert enriched["Umesh Sachdev"][0]["corroborated"] is True
+    assert "VoiceLab" in (enriched["Umesh Sachdev"][0]["bio"] or "")

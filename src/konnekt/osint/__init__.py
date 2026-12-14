@@ -19,12 +19,14 @@ from konnekt.osint.maigret import (
     MaigretClient,
     ProfessionalProfile,
     corroborates_person,
+    fetch_github_corroboration,
 )
 
 __all__ = [
     "MaigretClient",
     "ProfessionalProfile",
     "corroborates_person",
+    "fetch_github_corroboration",
     "HoleheClient",
     "HarvesterClient",
     "OSINTSettings",

@@ -25,6 +25,7 @@ from konnekt.osint import (
     MaigretClient,
     OSINTSettings,
     corroborates_person,
+    fetch_github_corroboration,
 )
 
 logger = logging.getLogger(__name__)
@@ -62,14 +63,25 @@ def _person_name(person: Any) -> str:
     return f"{first} {last}".strip() or str(person)
 
 
-def _handle_candidates(name: str) -> list[str]:
+def _person_attr(person: Any, key: str) -> str:
+    if isinstance(person, dict):
+        return str(person.get(key) or "").strip()
+    return str(getattr(person, key, "") or "").strip()
+
+
+def _handle_candidates(name: str, *, linkedin_url: str = "") -> list[str]:
     parts = [p.lower() for p in name.strip().split() if p.isalpha()]
-    if not parts:
-        return []
-    handles = ["".join(parts)]
-    if len(parts) >= 2:
-        handles.append(f"{parts[0]}.{parts[-1]}")
-        handles.append(f"{parts[0]}{parts[-1][0]}")
+    handles: list[str] = []
+    if parts:
+        handles.append("".join(parts))
+        if len(parts) >= 2:
+            handles.append(f"{parts[0]}.{parts[-1]}")
+            handles.append(f"{parts[0]}{parts[-1][0]}")
+    if linkedin_url and "linkedin.com/in/" in linkedin_url.lower():
+        slug = linkedin_url.lower().split("linkedin.com/in/", 1)[1].strip("/").split("/", 1)[0]
+        slug = slug.split("?", 1)[0].strip()
+        if slug and len(slug) >= 3 and slug not in handles:
+            handles.append(slug)
     return handles
 
 
@@ -79,6 +91,7 @@ def enrich_people_osint(
     settings: OSINTSettings | None = None,
     *,
     company_name: str = "",
+    github_lookup: bool = True,
 ) -> dict[str, list[dict]]:
     """Run maigret for each person; write results to cache."""
     s = settings or OSINTSettings.from_env()
@@ -94,14 +107,49 @@ def enrich_people_osint(
         if not name or name in seen_names:
             continue
         seen_names.add(name)
-        handles = _handle_candidates(name)
+        role_title = _person_attr(person, "title")
+        linkedin_url = _person_attr(person, "linkedin_url")
+        handles = _handle_candidates(name, linkedin_url=linkedin_url)
         profiles = client.find_professional_profiles(handles)
         items: list[dict] = []
         for prof in profiles:
             d = asdict(prof)
-            d["corroborated"] = corroborates_person(
-                prof, name, company_name=company_name, domain=domain
+            matched = corroborates_person(
+                d,
+                name,
+                company_name=company_name,
+                domain=domain,
+                role_title=role_title,
+                linkedin_url=linkedin_url,
             )
+            if (
+                not matched
+                and github_lookup
+                and (d.get("platform") or "").lower() == "github"
+            ):
+                gh = fetch_github_corroboration(
+                    str(d.get("url") or ""),
+                    domain=domain,
+                    company_name=company_name,
+                )
+                if gh:
+                    if gh.get("display_name") and not d.get("display_name"):
+                        d["display_name"] = gh["display_name"]
+                    if gh.get("bio") and not d.get("bio"):
+                        d["bio"] = gh["bio"]
+                    if gh.get("email"):
+                        d["email"] = gh["email"]
+                    if gh.get("github_orgs"):
+                        d["github_orgs"] = gh["github_orgs"]
+                    matched = corroborates_person(
+                        d,
+                        name,
+                        company_name=company_name,
+                        domain=domain,
+                        role_title=role_title,
+                        linkedin_url=linkedin_url,
+                    )
+            d["corroborated"] = matched
             items.append(d)
         out[name] = items
         if items:
@@ -244,11 +292,13 @@ def persist_profiles_to_db(
                     continue
                 url = str(prof.get("url") or "").strip()
                 platform = str(prof.get("platform") or "").strip()
+                disp = str(prof.get("display_name") or "").strip()
                 bio = str(prof.get("bio") or "").strip()
                 if not url:
                     continue
                 kind = "github" if "github" in platform.lower() else "professional_intel"
-                val = f"{platform}: {url}" + (f" ({bio[:120]})" if bio else "")
+                detail = bio[:120] if bio else disp[:120]
+                val = f"{platform}: {url}" + (f" ({detail})" if detail else "")
                 exists = conn.execute(
                     "SELECT 1 FROM evidence WHERE person_id=? AND value=?",
                     (pid, val),
