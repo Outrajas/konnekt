@@ -7,6 +7,7 @@ Trafilatura fallback to produce denoised LLM-ready Markdown.
 
 from __future__ import annotations
 
+import importlib.util
 from urllib.parse import urlsplit
 
 import httpx
@@ -20,11 +21,7 @@ from konnekt.web.fetcher import Fetcher
 
 
 def crawl4ai_available() -> bool:
-    try:
-        import crawl4ai  # noqa: F401
-    except ImportError:
-        return False
-    return True
+    return importlib.util.find_spec("crawl4ai") is not None
 
 
 def html_to_markdown(html: str, *, max_chars: int = 8000) -> str:

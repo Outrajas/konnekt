@@ -17,7 +17,7 @@ from rich.console import Console
 from rich.table import Table
 
 from konnekt import __version__, telemetry
-from konnekt.config import setting_env_name, setting_env_names, settings
+from konnekt.config import Settings, setting_env_name, setting_env_names, settings
 from konnekt.db import connect, init_schema, schema_version
 from konnekt.draft_quality import quality_issues
 from konnekt.llm import LLMNotConfigured, LLMOutputError, chat_json
@@ -328,11 +328,18 @@ def doctor(
     )
 
     searxng_state = _tcp_probe(settings.searxng_base_url, 80)
+    auto_note = (
+        "auto-start=on" if getattr(settings, "searxng_auto_start", True) else "auto-start=off"
+    )
     console.print(
-        f"[bold]SearXNG:[/] {settings.searxng_base_url or '(not set)'} ({searxng_state})"
+        f"[bold]SearXNG:[/] {settings.searxng_base_url or '(not set)'} "
+        f"({searxng_state}; {auto_note})"
     )
     if settings.searxng_base_url and "offline" in searxng_state:
-        console.print("  Start local SearXNG: docker compose -f docker-compose.searxng.yml up -d")
+        console.print(
+            "  Auto-starts on live commands "
+            "(or: docker compose -f docker-compose.searxng.yml up -d)"
+        )
     ollama_state = _tcp_probe(settings.llm_local_base_url, 11434)
     console.print(
         f"[bold]Local Ollama:[/] {settings.llm_local_base_url or '(not set)'} ({ollama_state})"
@@ -444,6 +451,22 @@ def doctor(
         "[green]OK[/]" if denylist_count > 0 else "[yellow]WARN[/]",
         f"{denylist_count} hosts" if denylist_count > 0 else "0 hosts (empty denylist)",
     )
+    from konnekt.osint import OSINTSettings
+    from konnekt.osint._binary import resolve_binary
+
+    osint_cfg = OSINTSettings.from_env(env_file=Path(".env"))
+    hv_bin = resolve_binary("theHarvester")
+    mg_bin = resolve_binary("maigret")
+    osint_ok = bool(osint_cfg.enabled and hv_bin and mg_bin)
+    osint_status = "[green]OK[/]" if osint_ok else "[yellow]WARN[/]"
+    preflight.add_row(
+        "OSINT",
+        osint_status,
+        (
+            f"enabled={osint_cfg.enabled}, harvester={'yes' if hv_bin else 'no'}, "
+            f"maigret={'yes' if mg_bin else 'no'}, holehe={osint_cfg.holehe_enabled}"
+        ),
+    )
     console.print(preflight)
     console.print()
     if strict and (not companies_ok or missing_ollama):
@@ -548,6 +571,35 @@ def _configure_runtime(
         settings.browser_headed = False
     settings.bangalore_only = bangalore
     settings.january_start_only = jan_start
+
+
+def _ensure_searxng_ready(active_settings: Settings, *, dry_run: bool = False) -> bool:
+    """Auto-start local Docker + SearXNG before live commands run; degrade gracefully."""
+    if dry_run:
+        return False
+    base_url = getattr(active_settings, "searxng_base_url", None)
+    if not base_url:
+        return False
+    from konnekt.web.searxng_docker import ensure_docker_searxng, is_local_searxng
+
+    if not is_local_searxng(base_url):
+        return _tcp_probe(base_url, 80).startswith("reachable")
+
+    ok, detail = ensure_docker_searxng(
+        base_url,
+        compose_file=Path.cwd() / "docker-compose.searxng.yml",
+        auto_start=bool(getattr(active_settings, "searxng_auto_start", True)),
+        log=lambda msg: console.print(f"[cyan]searxng:[/] {msg}"),
+    )
+    if ok:
+        if detail != "already running":
+            console.print(f"[green]SearXNG:[/] {detail} ({base_url})")
+        return True
+    console.print(
+        f"[yellow]search warning:[/] SearXNG unavailable ({detail}); "
+        "falling back to DDG/ddgs/Bing"
+    )
+    return False
 
 
 def _apply_bangalore_to_profile(op_profile: OperatorProfile, *, bangalore: bool) -> OperatorProfile:
@@ -811,6 +863,9 @@ def run_all_command(
         jan_start=jan_start,
     )
 
+    if not dry_run and (research or search or board or resolve):
+        _ensure_searxng_ready(settings, dry_run=dry_run)
+
     report = run_setup(settings, root=Path.cwd())
     if report.created_companies:
         console.print(f"[green]seeded[/] {report.created_companies} starter companies")
@@ -819,13 +874,6 @@ def run_all_command(
     for item in missing:
         console.print(f"[yellow]missing:[/] {item}")
 
-    if not dry_run and (research or search):
-        sx_state = _tcp_probe(settings.searxng_base_url, 80)
-        if not sx_state.startswith("reachable"):
-            console.print(
-                f"[yellow]search warning:[/] SearXNG {sx_state}; "
-                "falling back to DDG/ddgs/Bing"
-            )
     if not dry_run and settings.llm_local_base_url:
         from konnekt.llm.client import LLMClient
 
@@ -2135,6 +2183,9 @@ def people_e2e_command(
 
     from konnekt.stages.people_e2e import run_people_e2e
 
+    if use_search:
+        _ensure_searxng_ready(settings, dry_run=dry_run)
+
     result = _asyncio.run(
         run_people_e2e(
             settings,
@@ -2202,6 +2253,8 @@ def research_command(
         console.print(f"[red]Research refused:[/] {domain} is not a proven real domain")
         raise typer.Exit(code=2)
 
+    _ensure_searxng_ready(settings, dry_run=dry_run)
+
     result = _asyncio.run(
         research_company(
             settings,
@@ -2248,6 +2301,8 @@ def research_all_command(
     import asyncio as _asyncio
 
     from konnekt.stages.research import ResearchBudget, run_research
+
+    _ensure_searxng_ready(settings, dry_run=dry_run)
 
     results = _asyncio.run(
         run_research(
@@ -2430,6 +2485,8 @@ def e2e_command(
     import asyncio as _asyncio
 
     from konnekt.stages.e2e import run_full_e2e
+
+    _ensure_searxng_ready(settings, dry_run=dry_run)
 
     result = _asyncio.run(
         run_full_e2e(
@@ -2670,6 +2727,7 @@ def people(
                 "and ingest a resume first."
             )
             raise typer.Exit(code=2)
+        _ensure_searxng_ready(settings, dry_run=dry_run)
         fetcher = Fetcher(settings)
         provider = (
             SearxngProvider(settings.searxng_base_url, fetcher=fetcher)
@@ -4175,6 +4233,7 @@ def _run_and_render_single_check(
     )
     global settings
     settings = settings.model_copy(update={"rolling_budget": True})
+    _ensure_searxng_ready(settings, dry_run=dry_run)
     if refresh_proxies and not dry_run:
         proxy_out = settings.proxy_file or Path("data/proxies.txt")
         if ProxyPool.load(proxy_out, None) is None:

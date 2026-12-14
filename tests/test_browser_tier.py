@@ -114,7 +114,7 @@ def _settings(tmp_path=None, **overrides) -> Settings:
 
 
 def test_browser_defaults_are_off_and_headed() -> None:
-    settings = Settings()
+    settings = Settings(_env_file=None)
     assert settings.browser_enabled is False
     assert settings.browser_headed is True
     assert settings.browser_max_pages_per_session >= 1

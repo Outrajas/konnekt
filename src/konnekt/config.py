@@ -252,6 +252,10 @@ class Settings(BaseSettings):
     )
 
     searxng_base_url: str | None = None
+    searxng_auto_start: bool = Field(
+        default=True,
+        validation_alias=AliasChoices("SEARXNG_AUTO_START", "KONNEKT_SEARXNG_AUTO_START"),
+    )
 
     retention_days: int = 30
     consolidated_archive_dir: Path | None = None

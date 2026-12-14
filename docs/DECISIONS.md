@@ -139,3 +139,12 @@ failure, not a model failure. Pre-warm the model on client init (one-token
 5. **`KONNEKT_SMTP_VERIFY_MODE=off` skips port-25 probes entirely.** `e2e.py` passes
    `smtp_enabled=(not dry_run) and (settings.smtp_verify_mode != "off")`, avoiding
    blocked TCP port-25 timeouts (`~30s`/person).
+
+## Optional dependency & `.env` isolation (2026-12-14)
+- Optional dependency availability checks (such as `crawl4ai_available()` in
+  `src/konnekt/sources/crawl4ai_adapter.py`) must use `importlib.util.find_spec()`,
+  never eager `import` — third-party packages may call `load_dotenv()` at import time
+  and inject `.env` keys into `os.environ`, breaking `Settings(_env_file=None)` tests.
+- Secondary env-reading helpers (`OSINTSettings.from_env(env_file=...)` in
+  `src/konnekt/osint/_settings.py`) read `.env` via `dotenv_values()` when explicitly
+  requested by CLI/pipeline entry points without mutating `os.environ`.

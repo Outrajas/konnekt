@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from pathlib import Path
 from types import SimpleNamespace
 
 import typer
@@ -44,7 +45,7 @@ def register_osint_commands(app: typer.Typer) -> None:
 
         Never touches personal social, data brokers, or breach databases.
         """
-        s = OSINTSettings.from_env()
+        s = OSINTSettings.from_env(env_file=Path(".env"))
         if s.enabled:
             typer.echo("osint enabled=True")
         else:
@@ -90,7 +91,7 @@ def register_osint_commands(app: typer.Typer) -> None:
 
         Writes results to data/cache/osint/<domain>/.
         """
-        settings = OSINTSettings.from_env()
+        settings = OSINTSettings.from_env(env_file=Path(".env"))
         if not settings.enabled:
             typer.echo(
                 "OSINT is disabled. Set KONNEKT_OSINT_ENABLED=true to enable.",

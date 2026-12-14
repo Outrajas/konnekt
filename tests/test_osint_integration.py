@@ -20,7 +20,8 @@ import subprocess
 # 1. Feature flag default
 # ---------------------------------------------------------------------------
 
-def test_osint_disabled_by_default():
+def test_osint_disabled_by_default(monkeypatch):
+    monkeypatch.delenv("KONNEKT_OSINT_ENABLED", raising=False)
     from konnekt.osint._settings import OSINTSettings
     assert OSINTSettings.from_env().enabled is False
 
@@ -414,3 +415,17 @@ def test_run_full_e2e_dry_run_with_osint_enabled(tmp_path):
     stage_names = [st.name for st in res.stages]
     assert "people" in stage_names
     assert "draft" in stage_names
+
+
+def test_osint_settings_reads_env_file_without_mutating_environ(monkeypatch, tmp_path):
+    import os
+
+    from konnekt.osint._settings import OSINTSettings
+
+    monkeypatch.delenv("KONNEKT_OSINT_ENABLED", raising=False)
+    env_p = tmp_path / "test.env"
+    env_p.write_text("KONNEKT_OSINT_ENABLED=true\nKONNEKT_OSINT_TIMEOUT_S=45\n", encoding="utf-8")
+    cfg = OSINTSettings.from_env(env_file=env_p)
+    assert cfg.enabled is True
+    assert cfg.timeout_s == 45
+    assert "KONNEKT_OSINT_ENABLED" not in os.environ

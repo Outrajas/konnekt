@@ -216,7 +216,7 @@ async def run_full_e2e(
 
     from konnekt.osint import OSINTSettings
 
-    osint_cfg = OSINTSettings.from_env()
+    osint_cfg = OSINTSettings.from_env(env_file=Path(".env"))
     if osint_enabled is not None:
         osint_cfg = _replace_dc(osint_cfg, enabled=bool(osint_enabled))
 
