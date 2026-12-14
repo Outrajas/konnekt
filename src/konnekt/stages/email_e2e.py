@@ -18,7 +18,7 @@ from dataclasses import dataclass, field
 from konnekt import clock, telemetry
 from konnekt.config import Settings
 from konnekt.db import connect, init_schema
-from konnekt.models import Contact, EmailCandidate
+from konnekt.models import Contact, EmailCandidate, VerificationMethod, VerificationVerdict
 from konnekt.scoring import evidence_tier, is_sendable, score
 from konnekt.sources.domains import sql_synthetic_filter
 from konnekt.tools.email_patterns import generate, rank_patterns
@@ -59,6 +59,73 @@ def _row_to_contact(row, domain: str, company: str) -> Contact:
     )
 
 
+def _load_existing_real_candidates(
+    db_path, person_id: int
+) -> list[EmailCandidate]:
+    """Return existing web-found / verified candidates for person_id (non-killed)."""
+    from pathlib import Path
+
+    if not db_path or not Path(db_path).is_file():
+        return []
+    conn = connect(db_path)
+    try:
+        rows = conn.execute(
+            "SELECT ec.email, ec.pattern, ec.source, ec.evidence_tier, ec.found_on_web, "
+            "       ec.catch_all_domain, ec.verification_method, ec.verification_verdict, "
+            "       ec.confidence, ec.notes, p.first_name, p.last_name, p.title, "
+            "       c.name AS company_name, c.domain AS company_domain "
+            "FROM email_candidate ec "
+            "JOIN person p ON p.id = ec.person_id "
+            "JOIN company c ON c.id = p.company_id "
+            "WHERE ec.person_id = ? "
+            "  AND (ec.found_on_web = 1 "
+            "       OR ec.verification_verdict = 'send' "
+            "       OR ec.evidence_tier = 'A') "
+            "  AND COALESCE(ec.verification_verdict, 'unknown') != 'kill'",
+            (person_id,),
+        ).fetchall()
+    except sqlite3.OperationalError:
+        return []
+    finally:
+        conn.close()
+
+    out: list[EmailCandidate] = []
+    for r in rows:
+        contact = _row_to_contact(r, str(r["company_domain"] or ""), str(r["company_name"] or ""))
+        try:
+            vm = (
+                VerificationMethod(r["verification_method"])
+                if r["verification_method"]
+                else VerificationMethod.UNVERIFIED
+            )
+        except ValueError:
+            vm = VerificationMethod.UNVERIFIED
+        try:
+            vv = (
+                VerificationVerdict(r["verification_verdict"])
+                if r["verification_verdict"]
+                else VerificationVerdict.UNKNOWN
+            )
+        except ValueError:
+            vv = VerificationVerdict.UNKNOWN
+        out.append(
+            EmailCandidate(
+                email=str(r["email"]),
+                contact=contact,
+                source=str(r["source"] or "web"),
+                pattern=r["pattern"] or None,
+                evidence_tier=str(r["evidence_tier"] or ("A" if r["found_on_web"] else "C")),
+                found_on_web=bool(r["found_on_web"]),
+                catch_all_domain=bool(r["catch_all_domain"]),
+                verification_method=vm,
+                verification_verdict=vv,
+                confidence=float(r["confidence"] or 0.0),
+                notes=str(r["notes"] or ""),
+            )
+        )
+    return out
+
+
 async def find_emails_for_person(
     person_row,
     *,
@@ -69,7 +136,7 @@ async def find_emails_for_person(
     mx_resolver=None,
     probe_fn=None,
 ) -> list[EmailCandidate]:
-    """Generate + optionally verify + score candidate emails for one person."""
+    """Verify existing real emails, or fall back to pattern guessing only if none exist."""
     from konnekt.tools.smtp_verify import verify_candidates
 
     contact = _row_to_contact(person_row, domain, company)
@@ -81,7 +148,19 @@ async def find_emails_for_person(
     except Exception:  # noqa: BLE001
         ranked = []
 
-    candidates = generate(contact, patterns=ranked or None)
+    pid = person_row["id"] if isinstance(person_row, sqlite3.Row) else (
+        person_row.get("id") if isinstance(person_row, dict) else getattr(person_row, "id", None)
+    )
+    existing_real = (
+        _load_existing_real_candidates(settings.db_path, int(pid))
+        if pid is not None
+        else []
+    )
+    if existing_real:
+        # Never guess pattern permutations when a real/verified address already exists.
+        candidates = existing_real
+    else:
+        candidates = generate(contact, patterns=ranked or None)
     if not candidates:
         return []
 

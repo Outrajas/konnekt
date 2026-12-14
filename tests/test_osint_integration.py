@@ -596,3 +596,51 @@ def test_option_b_corroboration_signals(monkeypatch, tmp_path):
     )
     assert enriched["Umesh Sachdev"][0]["corroborated"] is True
     assert "VoiceLab" in (enriched["Umesh Sachdev"][0]["bio"] or "")
+
+
+def test_email_e2e_skips_guessing_when_real_email_exists(tmp_path):
+    import asyncio
+
+    from konnekt.config import Settings
+    from konnekt.db import connect, init_schema
+    from konnekt.stages.email_e2e import run_email_e2e
+
+    db_path = tmp_path / "real_email.db"
+    conn = connect(db_path)
+    init_schema(conn)
+    conn.execute(
+        "INSERT INTO company(name, domain, created_at) "
+        "VALUES ('Acme', 'acme.com', '2026-01-01T00:00:00Z')"
+    )
+    cid = conn.execute("SELECT last_insert_rowid()").fetchone()[0]
+    conn.execute(
+        "INSERT INTO person(company_id, first_name, last_name, created_at, updated_at) "
+        "VALUES (?, 'Jane', 'Doe', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')",
+        (cid,),
+    )
+    pid = conn.execute("SELECT last_insert_rowid()").fetchone()[0]
+    conn.execute(
+        "INSERT INTO email_candidate(person_id, email, source, evidence_tier, found_on_web, "
+        "confidence, verification_verdict, created_at) "
+        "VALUES (?, 'jane.real@acme.com', 'web', 'A', 1, 0.4, 'unknown', "
+        "'2026-01-01T00:00:00Z')",
+        (pid,),
+    )
+    conn.commit()
+    conn.close()
+
+    res = asyncio.run(
+        run_email_e2e(
+            Settings(_env_file=None, db_path=db_path),
+            max_companies=1,
+            smtp_enabled=False,
+        )
+    )
+    assert res.total_candidates == 1
+    assert res.people[0].best_email == "jane.real@acme.com"
+    conn = connect(db_path)
+    rows = conn.execute(
+        "SELECT email FROM email_candidate WHERE person_id=?", (pid,)
+    ).fetchall()
+    conn.close()
+    assert [r["email"] for r in rows] == ["jane.real@acme.com"]

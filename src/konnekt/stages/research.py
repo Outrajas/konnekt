@@ -95,6 +95,7 @@ def _queries(company: str, role: str, domain: str, *, bangalore: bool = False) -
         '(recruiter OR "talent acquisition" OR "engineering manager")',
         f'site:github.com "{company}"{loc}',
         f'site:{domain} (team OR people OR leadership OR about OR engineering OR blog OR press)',
+        f'"{domain}" "@{domain}" (email OR contact OR engineering OR team OR recruiter)',
         f'"{company}" (site:medium.com OR site:substack.com OR site:dev.to OR site:huggingface.co)',
         (
             f'"{company}" '
@@ -459,6 +460,10 @@ async def research_company(
                     continue
                 parsed_url = urlparse(hit.url)
                 if parsed_url.scheme not in {"http", "https"} or not parsed_url.hostname:
+                    continue
+                host_low = parsed_url.hostname.lower()
+                # Search snippets already yielded name/title/slug; skip HTTP 999 walls.
+                if host_low == "linkedin.com" or host_low.endswith(".linkedin.com"):
                     continue
                 seen_urls.add(hit.url)
                 conn.commit()
