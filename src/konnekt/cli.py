@@ -4549,6 +4549,7 @@ def watch_command(
     if browser_profile is not None:
         updates["browser_profile_dir"] = browser_profile
     settings = settings.model_copy(update=updates)
+    _ensure_searxng_ready(settings)
     op_profile = _apply_bangalore_to_profile(
         _load_profile_for_discover(profile), bangalore=bangalore
     )
