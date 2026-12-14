@@ -21,7 +21,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-osint = ["maigret>=0.5.0", "holehe>=1.61", "theHarvester>=4.6.0"]
+osint = ["maigret>=0.5.0", "holehe>=1.61"]
 dev = [
     "pytest>=8.2",
     "pytest-asyncio>=0.23",
