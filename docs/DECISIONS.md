@@ -128,3 +128,14 @@ failure, not a model failure. Pre-warm the model on client init (one-token
    drafts reliable, reserving `Qwythos-9B` strictly for post-run ledger analysis.
 2. **`llm_draft_max_tokens = 600` is a hard cap.** Draft prompts are emails, not
    essays, and person context is truncated at `MAX_PERSON_CONTEXT_CHARS = 1500`.
+3. **Ollama `think: false` for `qwen3*` models.** Local `qwen3*` requests route via
+   Ollama's native `/api/chat` with `"think": false` (falling back to
+   `/v1/chat/completions` on HTTP 404), preventing reasoning tokens from consuming
+   `max_tokens` or timing out at `120s`.
+4. **Groq `json_validate_failed` retries without `response_format`.** HTTP 400
+   `json_validate_failed` drops `response_format={"type": "json_object"}` and
+   omits `max_tokens` clamping on remote reasoning models (`openai/gpt-oss-20b`),
+   and NEVER triggers `_mark_remote_exhausted_today()`.
+5. **`KONNEKT_SMTP_VERIFY_MODE=off` skips port-25 probes entirely.** `e2e.py` passes
+   `smtp_enabled=(not dry_run) and (settings.smtp_verify_mode != "off")`, avoiding
+   blocked TCP port-25 timeouts (`~30s`/person).

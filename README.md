@@ -2,6 +2,8 @@
 
 Self-hosted email enrichment pipeline for job-search outreach.
 
+Validated end-to-end on 2026-12-14 (see [docs/D0_REPORT.md](docs/D0_REPORT.md)) — produces personalized drafts to real executives in under 7 minutes per company.
+
 ## Quickstart (Windows PowerShell)
 
 The operator uses `.\.venv`; the agent uses `.\.venv-agent`. The agent environment is a workspace copy configured for the Codex Python runtime.
