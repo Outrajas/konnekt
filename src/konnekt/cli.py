@@ -6,6 +6,7 @@ import os
 import sqlite3
 import subprocess
 import sys
+import sys as _sys
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Annotated, cast
@@ -61,6 +62,21 @@ from konnekt.web.errors import FetchError
 from konnekt.web.fetcher import Fetcher
 from konnekt.web.policy import DomainPolicy
 from konnekt.web.tiers.http import tier1_backend
+
+
+def _ensure_utf8_output() -> None:
+    """Force UTF-8 stdout/stderr on Windows so Rich renders unicode arrows."""
+    if _sys.platform != "win32":
+        return
+    for stream in (_sys.stdout, _sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            try:
+                stream.reconfigure(encoding="utf-8", errors="replace")
+            except Exception:
+                pass
+
+_ensure_utf8_output()
+
 
 app = typer.Typer(
     name="konnekt",
@@ -2507,7 +2523,7 @@ def e2e_shortlist_command(
     ),
     dry_run: bool = typer.Option(False, "--dry-run"),
 ) -> None:
-    """Chain: filter jobs by LLM classification → people → email → draft.
+    """Chain: filter jobs by LLM classification â†’ people â†’ email â†’ draft.
 
     Reads ONLY classified jobs (level + india + match). For each qualifying
     company, runs the people/email/draft pipeline in order.
@@ -2551,8 +2567,8 @@ def e2e_shortlist_command(
 
     console.print(
         f"[cyan]Shortlist:[/] {len(companies)} companies with "
-        f"{total_matching} matching jobs (level∈{level_list}, "
-        f"match≥{min_match}{' , India-only' if india_only else ''})"
+        f"{total_matching} matching jobs (levelâˆˆ{level_list}, "
+        f"matchâ‰¥{min_match}{' , India-only' if india_only else ''})"
     )
     for c in companies:
         console.print(f"  - {c['name']} ({c['domain']})")
@@ -2562,7 +2578,7 @@ def e2e_shortlist_command(
         return
 
     if not companies:
-        console.print("[yellow]no companies passed filter — nothing to do[/]")
+        console.print("[yellow]no companies passed filter â€” nothing to do[/]")
         return
 
     # Stage A: people
