@@ -1,3 +1,4 @@
+import json
 import re
 from typing import Literal
 
@@ -40,6 +41,21 @@ def classify_response(status: int, headers: dict[str, str], html: str) -> Classi
         return "challenge"
     if normalized_headers.get("cf-mitigated") == "challenge":
         return "challenge"
+
+    # Valid HTTP 200 JSON API responses (e.g. SearXNG JSON containing
+    # "unresponsive_engines": [[..., "CAPTCHA"]]) must not be evaluated with
+    # HTML DOM/title challenge heuristics.
+    if status == 200:
+        ctype = normalized_headers.get("content-type", "")
+        stripped_head = html.lstrip()
+        if "json" in ctype or (
+            stripped_head.startswith(("{", "[")) and not stripped_head.lower().startswith("<!")
+        ):
+            try:
+                json.loads(stripped_head)
+                return "ok"
+            except ValueError:
+                pass
 
     # Inspect visible text and <title> (outside <script>/<style>) so embedded
     # reCAPTCHA/bot-SDK script tags inside a 200KB+ 200-OK SSR page don't false-positive.

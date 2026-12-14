@@ -149,6 +149,7 @@ class BrowserSession:
         self._playwright = None
         self._context = None
         self._pages = 0
+        self._loop: asyncio.AbstractEventLoop | None = None
         self._launch_notes: list[str] = []
 
     def _profile_dir(self) -> Path:
@@ -239,6 +240,7 @@ class BrowserSession:
                         pass
                     continue
                 self._engine, self._playwright, self._context = module, playwright, context
+                self._loop = asyncio.get_running_loop()
                 if callable(getattr(context, "add_init_script", None)):
                     try:
                         await context.add_init_script(
@@ -436,21 +438,31 @@ async def get_session(
     profile_mode: Literal["logged_out", "signed_in"] = "signed_in",
 ) -> BrowserSession:
     global _SESSION
+    current_loop = asyncio.get_running_loop()
     target_dir = (
         Path(settings.cache_dir) / "browser-logged-out"
         if profile_mode == "logged_out"
         else Path(settings.browser_profile_dir)
     )
-    if _SESSION is not None and (
-        getattr(_SESSION, "profile_mode", "signed_in") != profile_mode
-        or Path(_SESSION._profile_dir()) != target_dir
-    ):
-        old_mode = getattr(_SESSION, "profile_mode", "signed_in")
-        await _SESSION.close()
-        _SESSION = None
-        telemetry.emit(
-            "BROWSER", f"profile_switch {old_mode} -> {profile_mode} ({target_dir})"
-        )
+    if _SESSION is not None:
+        session_loop = getattr(_SESSION, "_loop", None)
+        if session_loop is not None and (
+            session_loop is not current_loop or session_loop.is_closed()
+        ):
+            # Playwright/Patchright contexts cannot cross closed asyncio.run() loops.
+            _SESSION._context = None
+            _SESSION._playwright = None
+            _SESSION = None
+        elif (
+            getattr(_SESSION, "profile_mode", "signed_in") != profile_mode
+            or Path(_SESSION._profile_dir()) != target_dir
+        ):
+            old_mode = getattr(_SESSION, "profile_mode", "signed_in")
+            await _SESSION.close()
+            _SESSION = None
+            telemetry.emit(
+                "BROWSER", f"profile_switch {old_mode} -> {profile_mode} ({target_dir})"
+            )
     if _SESSION is None:
         _SESSION = BrowserSession(settings, profile_mode=profile_mode)
     return _SESSION

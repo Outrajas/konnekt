@@ -48,6 +48,18 @@ def test_policy_exact_subdomain_fallback_and_bad_file(tmp_path) -> None:
             '<div id="__next"></div><script></script><script></script><script></script>',
             "thin",
         ),
+        (
+            200,
+            {"Content-Type": "application/json"},
+            '{"query":"test","results":[],"unresponsive_engines":[["duckduckgo","CAPTCHA"]]}',
+            "ok",
+        ),
+        (
+            200,
+            {},
+            '{"query":"test","results":[],"unresponsive_engines":[["bing","CAPTCHA"]]}',
+            "ok",
+        ),
     ],
 )
 def test_response_classification(status, headers, html, expected) -> None:

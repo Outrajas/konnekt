@@ -74,12 +74,18 @@ _ROLE_INBOX_LOCAL_PARTS = frozenset({
 })
 
 
+_ASSET_EMAIL_SUFFIXES = (
+    ".png", ".jpg", ".jpeg", ".webp", ".svg", ".gif", ".avif", ".ico", ".bmp",
+    ".woff", ".woff2", ".ttf", ".css", ".js",
+)
+
+
 def _emails(text: str) -> list[str]:
     out: set[str] = set()
     for value in re.findall(r"\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b", text, re.I):
         low = value.lower()
         local = low.split("@", 1)[0]
-        if low.endswith((".png", ".jpg", ".jpeg")):
+        if low.endswith(_ASSET_EMAIL_SUFFIXES) or "@2x." in low or "@3x." in low:
             continue
         if local in _ROLE_INBOX_LOCAL_PARTS or local.endswith(("support", "noreply", "no-reply")):
             continue
@@ -87,24 +93,70 @@ def _emails(text: str) -> list[str]:
     return sorted(out)
 
 
+_TRUSTED_RESEARCH_HOSTS = (
+    "github.com",
+    "medium.com",
+    "substack.com",
+    "dev.to",
+    "huggingface.co",
+    "wellfound.com",
+    "crunchbase.com",
+    "news.ycombinator.com",
+    "ycombinator.com",
+    "glassdoor.com",
+    "ambitionbox.com",
+    "lever.co",
+    "greenhouse.io",
+    "ashbyhq.com",
+)
+
+
+def _clean_company_for_search(company: str) -> str:
+    primary = company.split("/", 1)[0].split(" - ", 1)[0].strip()
+    return primary or company.strip()
+
+
+def _is_relevant_search_hit(url: str, title: str, snippet: str, domain: str, company: str) -> bool:
+    host = (urlparse(url).hostname or "").lower()
+    dom = (domain or "").lower().removeprefix("www.")
+    if dom and (host == dom or host.endswith(f".{dom}")):
+        return True
+    if any(host == th or host.endswith(f".{th}") for th in _TRUSTED_RESEARCH_HOSTS):
+        return True
+    haystack = f"{url} {title} {snippet}".lower()
+    if dom and dom in haystack:
+        return True
+    dom_stem = dom.split(".", 1)[0] if dom else ""
+    if len(dom_stem) >= 3 and dom_stem in haystack:
+        return True
+    clean_comp = _clean_company_for_search(company).lower()
+    tokens = [t for t in re.split(r"[^a-z0-9]+", clean_comp) if len(t) >= 3]
+    return any(tok in haystack for tok in tokens)
+
+
 def _queries(company: str, role: str, domain: str, *, bangalore: bool = False) -> list[str]:
+    clean_company = _clean_company_for_search(company)
     role_part = role or "hiring manager recruiter talent acquisition"
     loc = ' ("Bangalore" OR "Bengaluru")' if bangalore else ""
     return [
-        f'site:linkedin.com/in "{company}"{loc} '
+        f'site:linkedin.com/in "{clean_company}"{loc} '
         '(recruiter OR "talent acquisition" OR "engineering manager")',
-        f'site:github.com "{company}"{loc}',
+        f'site:github.com "{clean_company}"{loc}',
         f'site:{domain} (team OR people OR leadership OR about OR engineering OR blog OR press)',
         f'"{domain}" "@{domain}" (email OR contact OR engineering OR team OR recruiter)',
-        f'"{company}" (site:medium.com OR site:substack.com OR site:dev.to OR site:huggingface.co)',
+        f'"{clean_company}" '
+        "(site:medium.com OR site:substack.com OR site:dev.to OR site:huggingface.co)",
         (
-            f'"{company}" '
+            f'"{clean_company}" '
             "(site:wellfound.com/company OR site:crunchbase.com OR site:news.ycombinator.com)"
         ),
-        f'"{company}"{loc} "{role_part}" (recruiter OR "talent acquisition" OR founder OR CTO)',
-        f'"{company}"{loc} "{role_part}" email',
-        f'"{company}" "{role_part}" (salary OR compensation OR pay)',
-        f'site:glassdoor.com "{company}" "{role_part}"',
+        (
+            f'"{clean_company}"{loc} "{role_part}" '
+            '(recruiter OR "talent acquisition" OR founder OR CTO)'
+        ),
+        f'"{clean_company}"{loc} "{role_part}" email',
+        f'"{clean_company}" "{role_part}" (salary OR compensation OR pay)',
+        f'site:glassdoor.com "{clean_company}" "{role_part}"',
     ]
 
 
@@ -464,6 +516,10 @@ async def research_company(
                 host_low = parsed_url.hostname.lower()
                 # Search snippets already yielded name/title/slug; skip HTTP 999 walls.
                 if host_low == "linkedin.com" or host_low.endswith(".linkedin.com"):
+                    continue
+                if not _is_relevant_search_hit(
+                    hit.url, hit.title, hit.snippet, domain, company
+                ):
                     continue
                 seen_urls.add(hit.url)
                 conn.commit()

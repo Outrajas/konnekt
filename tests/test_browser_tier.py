@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import asyncio
+
 import pytest
 
 from konnekt.config import Settings
@@ -290,4 +292,26 @@ async def test_router_skips_unavailable_tier_and_climbs(monkeypatch, tmp_path) -
     assert tiers == [2, 3]
     assert result.tier == 3
     assert result.status == 200
+
+
+def test_get_session_resets_across_closed_asyncio_loops(monkeypatch) -> None:
+    page = FakePage("<html>ok</html>", "https://example.test/")
+    engines = [FakeEngine(FakeContext(page)), FakeEngine(FakeContext(page))]
+
+    def fake_load(name: str):
+        return engines.pop(0) if name == "patchright" else FakeEngine(FakeContext(page))
+
+    monkeypatch.setattr(browser_tier, "_load_engine", fake_load)
+
+    async def run_once():
+        return await browser_tier.fetch(
+            "https://example.test/",
+            settings=_settings(),
+            rule=DomainRule(max_tier=3, allow_browser=True),
+        )
+
+    r1 = asyncio.run(run_once())
+    r2 = asyncio.run(run_once())
+    assert r1.status == 200
+    assert r2.status == 200
 

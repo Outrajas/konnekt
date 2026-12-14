@@ -1613,36 +1613,41 @@ async def _discover_selected_boards(
         board_india_entry=board_india_entry,
     )
     boards_to_run = list(board_fetchers.keys()) if "all" in board else list(board)
+    from konnekt.web.tiers.browser import close_session
+
     collected: list = []
-    for board_name in boards_to_run:
-        fetcher_fn = board_fetchers.get(board_name)
-        if fetcher_fn is None:
-            console.print(f"[yellow]unknown board:[/] {board_name}")
-            continue
-        telemetry.emit("STAGE", f"scraping board={board_name}")
-        try:
-            board_jobs = await fetcher_fn(op_profile, fetcher=fetcher)
-            raw_count = len(board_jobs)
-            board_jobs = _filter_ops(
-                board_jobs,
-                entry_level_mode=board_entry_level,
-                india_requires_entry_level=board_india_entry,
-            )
-            if bangalore or jan_start:
-                board_jobs = filter_bangalore_january(board_jobs, bangalore_only=bangalore)
-            scored_jobs = []
-            for j in board_jobs:
-                sal = extract_salary(j.description or "")
-                if not passes_pay_floor(sal, min_monthly_inr=20_000):
-                    continue
-                scored_jobs.append(match_job(j, op_profile))
-            collected.extend(scored_jobs)
-            console.print(
-                f"  {board_name}: {len(scored_jobs)} jobs"
-                + (f" (filtered from {raw_count})" if raw_count != len(scored_jobs) else "")
-            )
-        except Exception as exc:  # noqa: BLE001
-            console.print(f"  {board_name}: error {type(exc).__name__}: {exc}")
+    try:
+        for board_name in boards_to_run:
+            fetcher_fn = board_fetchers.get(board_name)
+            if fetcher_fn is None:
+                console.print(f"[yellow]unknown board:[/] {board_name}")
+                continue
+            telemetry.emit("STAGE", f"scraping board={board_name}")
+            try:
+                board_jobs = await fetcher_fn(op_profile, fetcher=fetcher)
+                raw_count = len(board_jobs)
+                board_jobs = _filter_ops(
+                    board_jobs,
+                    entry_level_mode=board_entry_level,
+                    india_requires_entry_level=board_india_entry,
+                )
+                if bangalore or jan_start:
+                    board_jobs = filter_bangalore_january(board_jobs, bangalore_only=bangalore)
+                scored_jobs = []
+                for j in board_jobs:
+                    sal = extract_salary(j.description or "")
+                    if not passes_pay_floor(sal, min_monthly_inr=20_000):
+                        continue
+                    scored_jobs.append(match_job(j, op_profile))
+                collected.extend(scored_jobs)
+                console.print(
+                    f"  {board_name}: {len(scored_jobs)} jobs"
+                    + (f" (filtered from {raw_count})" if raw_count != len(scored_jobs) else "")
+                )
+            except Exception as exc:  # noqa: BLE001
+                console.print(f"  {board_name}: error {type(exc).__name__}: {exc}")
+    finally:
+        await close_session()
     seen: set[str] = set()
     unique: list = []
     for j in collected:

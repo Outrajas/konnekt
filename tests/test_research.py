@@ -160,6 +160,29 @@ def test_emails_filters_support_and_role_inboxes() -> None:
 
     found = _emails(
         "Email support@uniphore.com, qforsalessupport@uniphore.com, "
-        "noreply@uniphore.com or umesh.sachdev@uniphore.com"
+        "noreply@uniphore.com, flags@2x.webp, globe@3x.svg, icon@2x.avif "
+        "or umesh.sachdev@uniphore.com"
     )
     assert found == ["umesh.sachdev@uniphore.com"]
+
+
+def test_queries_and_relevance_guard_clean_slash_aliases() -> None:
+    from konnekt.stages.research import _clean_company_for_search, _is_relevant_search_hit, _queries
+
+    assert _clean_company_for_search("Kiprosh / Super Scale Labs / LawLytics") == "Kiprosh"
+    qs = _queries("Kiprosh / Super Scale Labs / LawLytics", "AI Engineer", "kiprosh.com")
+    assert all("Super Scale Labs" not in q for q in qs)
+    assert not _is_relevant_search_hit(
+        "https://xerotica.com/random",
+        "Unrelated Page",
+        "no match here",
+        "kiprosh.com",
+        "Kiprosh / Super Scale Labs",
+    )
+    assert _is_relevant_search_hit(
+        "https://blog.thirdparty.example/post",
+        "Engineering at Kiprosh",
+        "Building AI teams",
+        "kiprosh.com",
+        "Kiprosh / Super Scale Labs",
+    )
