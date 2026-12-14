@@ -24,9 +24,15 @@ Recorded during Phase C live India board triage (`docs/triage/*.log`, 2026-12-13
 - `753ba10` & `0d1ef31`: Keep explicit target CSV companies (`source='csv'`) in `company` / `run_research` even when job discovery returns 0 (e.g., unsupported Workday).
 - `ee5921c`: Isolate `Qwythos-9B` strictly to offline post-processing (`role="postprocess"`, `KONNEKT_LLM_POSTPROCESS_MODEL`), run live drafting on fast local Qwen (`qwen3.5:4b` -> `qwen3.5:2b`), and skip blocked port-25 probes in `e2e.py` when `smtp_verify_mode="off"`.
 
+## Outreach Spot-Check Audit (2026-12-14, 36 Sent Emails)
+- **Generated & sent post-`ee5921c`**: All 36 emails sent on 2026-12-14 (`02:02–02:37 IST`) used the final short `75–120` word prompt via `openai/gpt-oss-20b` + `qwen3.5:4b` (`think: false`), attaching `data/input/ojas_apratim_resume.pdf`.
+- **Safety checks verified in SQLite**: `found_on_web=1` for all `36/36`; `0` had `Email unverified` markers in the sent body; `0` Uniphore `0.10` pattern guesses were sent.
+- **Content spot-check (5/5 pass)**: Inspected `Cerebras` (`raju.das@cerebras.net`), `RISA Labs` (`kj@risalabs.ai`), `Kuku FM` (`kanika.nagpal@kukufm.com`), `Quadeye` (`earlycareers@quadeye.com`), and `Bain & Company` (`vectorrecruiting@bain.com`). All 5 cite verified `profile.json` metrics (`Madtales.ai` 91%/600K/-70%, `hm_ex`, `CompiSMART`) and reference real hiring posts/roles (1 minor defect noted: `Quadeye` subject blended `hm_ex` MPJPE `27%` with `Madtales.ai`, logged above for future prompt hardening).
+
 ## Suggested Phase D Priorities
 1. Close the SQLite connection before sleeping in `Budget.acquire()` (`src/konnekt/web/budget.py`) and reopen afterward.
 2. Restrict `single_check` target selection (`_select_target`) away from encyclopedias/quiz/reference domains and prefer actual company domains or `companies.csv`.
 3. Add a common UI nav-label filter (`Menu`, `Mobile Menu`, `Skip to content`, `Search`) to `people_agent` candidate extraction.
 4. Inspect sample `unstop` payloads (141 -> 0) to see whether role/location filtering is over-dropping valid India intern roles.
 5. Prefer `ddgs` / Bing before `lite.duckduckgo.com` when SearXNG is unreachable.
+6. Implement Workday ATS adapter (`*.myworkdayjobs.com`) and tighten `_SYSTEM_PROMPT` against blending metrics across two projects in subjects.
