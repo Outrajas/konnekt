@@ -4823,3 +4823,14 @@ def probe_sources_command(
 
 if __name__ == "__main__":
     app()
+
+# ============================================================================
+# OSINT CLI registration (appended 2026-12-14)
+# Feature-flagged; wrapped in try/except so failures never break the CLI.
+# ============================================================================
+try:
+    from konnekt.cli_osint import register_osint_commands as _register_osint
+    _register_osint(app)
+except Exception as _e:  # pragma: no cover
+    import logging as _logging
+    _logging.getLogger(__name__).debug("osint CLI registration skipped: %s", _e)
