@@ -54,18 +54,21 @@ def probe_searxng(base_url: str, *, timeout: float = 1.5) -> bool:
 
 
 def find_docker_desktop_exe(docker_bin: str | None = None) -> Path | None:
-    """Locate Docker Desktop executable on Windows if installed."""
+    """Locate the primary Docker Desktop executable on Windows if installed."""
     if os.name != "nt":
         return None
     candidates: list[Path] = []
-    if docker_bin:
-        for parent in Path(docker_bin).resolve().parents:
-            candidates.append(parent / "Docker Desktop.exe")
     local_app = os.environ.get("LOCALAPPDATA", "")
     prog_files = os.environ.get("ProgramFiles", r"C:\Program Files")
     if local_app:
         candidates.append(Path(local_app) / "Programs" / "DockerDesktop" / "Docker Desktop.exe")
     candidates.append(Path(prog_files) / "Docker" / "Docker" / "Docker Desktop.exe")
+    if docker_bin:
+        # Prefer outer launcher dirs before inner resources/ sub-binaries.
+        for parent in reversed(Path(docker_bin).resolve().parents):
+            cand = parent / "Docker Desktop.exe"
+            if cand.parent.name.lower() != "resources":
+                candidates.append(cand)
     for cand in candidates:
         if cand.is_file():
             return cand
@@ -85,13 +88,46 @@ def _docker_daemon_ready(docker_bin: str) -> bool:
         return False
 
 
+def _start_docker_desktop(docker_bin: str, log: Callable[[str], None] | None) -> bool:
+    """Ask Docker Desktop CLI plugin (preferred) or launcher exe to start Docker."""
+    if log:
+        log("Docker daemon offline; starting Docker Desktop...")
+    try:
+        cli_start = subprocess.run(
+            [docker_bin, "desktop", "start", "-d"],
+            capture_output=True,
+            text=True,
+            timeout=25,
+        )
+        if cli_start.returncode == 0:
+            return True
+    except (subprocess.SubprocessError, OSError):
+        pass
+
+    desktop_exe = find_docker_desktop_exe(docker_bin)
+    if desktop_exe is None:
+        return False
+    flags = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
+    try:
+        subprocess.Popen(
+            [str(desktop_exe)],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            creationflags=flags,
+            start_new_session=True,
+        )
+        return True
+    except OSError:
+        return False
+
+
 def ensure_docker_searxng(
     base_url: str | None,
     *,
     compose_file: Path | None = None,
     auto_start: bool = True,
-    daemon_wait_s: float = 75.0,
-    ready_wait_s: float = 30.0,
+    daemon_wait_s: float = 120.0,
+    ready_wait_s: float = 35.0,
     log: Callable[[str], None] | None = None,
 ) -> tuple[bool, str]:
     """Ensure local Docker + SearXNG container is running; start them if offline."""
@@ -114,24 +150,8 @@ def ensure_docker_searxng(
         return False, "docker CLI not found"
 
     if not _docker_daemon_ready(docker_bin):
-        desktop_exe = find_docker_desktop_exe(docker_bin)
-        if desktop_exe is None:
-            return False, "docker daemon offline and Docker Desktop executable not found"
-        if log:
-            log("Docker daemon offline; launching Docker Desktop...")
-        flags = getattr(subprocess, "DETACHED_PROCESS", 0) | getattr(
-            subprocess, "CREATE_NEW_PROCESS_GROUP", 0
-        )
-        try:
-            subprocess.Popen(
-                [str(desktop_exe)],
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-                creationflags=flags,
-                start_new_session=True,
-            )
-        except OSError as exc:
-            return False, f"failed to launch Docker Desktop: {exc}"
+        if not _start_docker_desktop(docker_bin, log):
+            return False, "docker daemon offline and Docker Desktop failed to launch"
 
         deadline = time.monotonic() + max(1.0, daemon_wait_s)
         while time.monotonic() < deadline:

@@ -243,6 +243,7 @@ def test_maigret_host_match_does_not_false_reject_phoenix():
     assert _is_professional("https://github.com/phoenix")
     assert not _is_professional("https://phoenix.com/a")
     assert not _is_professional("https://x.com/someone")
+    assert not _is_professional("https://stackoverflow.com/users/filter?search=frankp")
 
 
 def test_corroborates_person():
@@ -429,3 +430,77 @@ def test_osint_settings_reads_env_file_without_mutating_environ(monkeypatch, tmp
     assert cfg.enabled is True
     assert cfg.timeout_s == 45
     assert "KONNEKT_OSINT_ENABLED" not in os.environ
+
+
+def test_maigret_extracts_status_ids_and_review_csv_tiebreaks_by_id(monkeypatch, tmp_path):
+    import csv
+    import json
+    from pathlib import Path
+    from types import SimpleNamespace
+
+    from konnekt.config import Settings
+    from konnekt.db import connect, init_schema
+    from konnekt.osint.maigret import MaigretClient
+    from konnekt.stages.e2e import _make_review_csv
+
+    monkeypatch.setattr("konnekt.osint.maigret.resolve_binary", lambda _n: "/fake/maigret")
+
+    def fake_run(cmd, **_kwargs):
+        out_dir = Path(cmd[cmd.index("--folderoutput") + 1])
+        payload = {
+            "GitHub": {
+                "url_user": "https://github.com/umeshsachdev",
+                "status": {
+                    "ids": {
+                        "fullname": "Umesh Sachdev",
+                        "company": "Uniphore",
+                    }
+                },
+            }
+        }
+        (out_dir / "report_umeshsachdev_simple.json").write_text(
+            json.dumps(payload), encoding="utf-8"
+        )
+        return SimpleNamespace(returncode=0, stderr="")
+
+    monkeypatch.setattr("konnekt.osint.maigret.subprocess.run", fake_run)
+    hits = MaigretClient(timeout_s=15)._run("umeshsachdev")
+    assert hits and hits[0]["fullname"] == "Umesh Sachdev"
+    assert "Uniphore" in (hits[0]["bio"] or "")
+
+    db_path = tmp_path / "rev.db"
+    conn = connect(db_path)
+    init_schema(conn)
+    conn.execute(
+        "INSERT INTO company(name, domain, created_at) "
+        "VALUES ('Acme', 'acme.com', '2026-01-01T00:00:00Z')"
+    )
+    cid = conn.execute("SELECT last_insert_rowid()").fetchone()[0]
+    conn.execute(
+        "INSERT INTO person(company_id, first_name, last_name, created_at, updated_at) "
+        "VALUES (?, 'Umesh', 'Sachdev', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')",
+        (cid,),
+    )
+    pid = conn.execute("SELECT last_insert_rowid()").fetchone()[0]
+    for addr in ("umesh.sachdev@acme.com", "sachdev.umesh@acme.com"):
+        conn.execute(
+            "INSERT INTO email_candidate(person_id, email, source, evidence_tier, confidence, "
+            "verification_verdict, created_at) VALUES (?, ?, 'pattern', 'C', 0.1, 'unknown', "
+            "'2026-01-01T00:00:00Z')",
+            (pid, addr),
+        )
+    conn.execute(
+        "INSERT INTO draft(person_id, profile_id, subject, body, draft_path, created_at) "
+        "VALUES (?, 'ai_ml', 'Subj', 'Body', 'draft.md', '2026-01-01T00:00:00Z')",
+        (pid,),
+    )
+    conn.commit()
+    conn.close()
+
+    csv_path, count = _make_review_csv(
+        Settings(_env_file=None, db_path=db_path, output_dir=tmp_path), "ai_ml"
+    )
+    assert count == 1
+    with Path(csv_path).open(encoding="utf-8", newline="") as fh:
+        rows = list(csv.DictReader(fh))
+    assert rows[0]["email"] == "umesh.sachdev@acme.com"

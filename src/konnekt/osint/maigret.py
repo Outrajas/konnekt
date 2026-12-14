@@ -78,6 +78,9 @@ def _host_matches(host: str, domains: tuple[str, ...]) -> bool:
 def _is_professional(url: str) -> bool:
     if not url:
         return False
+    low = url.lower()
+    if "/filter?search=" in low or "/search?" in low or "/users/filter" in low:
+        return False
     domain = _domain_of(url)
     if _host_matches(domain, _REJECTED_DOMAINS):
         return False
@@ -189,11 +192,30 @@ class MaigretClient:
             out: list[dict] = []
             for site, info in data.items():
                 if isinstance(info, dict) and info.get("url_user"):
+                    ids = ((info.get("status") or {}).get("ids") or {})
+                    if not isinstance(ids, dict):
+                        ids = {}
+                    fullname = (
+                        info.get("fullname")
+                        or ids.get("fullname")
+                        or ids.get("name")
+                    )
+                    bio_parts = [
+                        str(v).strip()
+                        for v in (
+                            info.get("bio"),
+                            ids.get("bio"),
+                            ids.get("company"),
+                            ids.get("work"),
+                            ids.get("occupation"),
+                        )
+                        if v
+                    ]
                     out.append({
                         "site": site,
                         "url": info.get("url_user"),
-                        "fullname": info.get("fullname"),
-                        "bio": info.get("bio"),
+                        "fullname": fullname,
+                        "bio": " | ".join(bio_parts) if bio_parts else None,
                     })
             return out
         if isinstance(data, list):

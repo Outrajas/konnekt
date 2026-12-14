@@ -75,14 +75,32 @@ def test_ensure_docker_searxng_launches_desktop_and_compose(monkeypatch, tmp_pat
     )
     assert ok is True
     assert detail == "started via Docker"
-    assert launched == [[str(desktop)]]
-    assert compose_calls and compose_calls[0][:4] == [
-        "C:/bin/docker.exe",
-        "compose",
-        "-f",
-        str(compose),
-    ]
+    assert ["C:/bin/docker.exe", "desktop", "start", "-d"] in compose_calls
+    assert not launched
+    assert ["C:/bin/docker.exe", "compose", "-f", str(compose), "up", "-d"] in compose_calls
     assert any("Docker Desktop" in msg for msg in logs)
+
+
+def test_start_docker_desktop_falls_back_to_launcher_exe(monkeypatch, tmp_path: Path) -> None:
+    from konnekt.web import searxng_docker as sd
+
+    desktop = tmp_path / "Docker Desktop.exe"
+    desktop.write_text("exe", encoding="utf-8")
+    launched: list[list[str]] = []
+
+    monkeypatch.setattr(sd, "find_docker_desktop_exe", lambda _d=None: desktop)
+    monkeypatch.setattr(
+        sd.subprocess,
+        "run",
+        lambda *a, **k: SimpleNamespace(returncode=1, stdout="", stderr="unavailable"),
+    )
+    monkeypatch.setattr(
+        sd.subprocess,
+        "Popen",
+        lambda cmd, **_kw: launched.append(cmd) or SimpleNamespace(pid=99),
+    )
+    assert sd._start_docker_desktop("C:/bin/docker.exe", None) is True
+    assert launched == [[str(desktop)]]
 
 
 def test_ensure_docker_searxng_auto_start_disabled(monkeypatch, tmp_path: Path) -> None:
