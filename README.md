@@ -2,7 +2,7 @@
 
 Self-hosted email enrichment pipeline for job-search outreach.
 
-Validated end-to-end on 2026-12-14 (see [docs/D0_REPORT.md](docs/D0_REPORT.md)) — produces personalized drafts to real executives in under 7 minutes per company.
+Validated end-to-end (see [docs/D0_REPORT.md](docs/D0_REPORT.md) and [docs/RESULTS.md](docs/RESULTS.md)) — 346 jobs across 222 companies, 159 people, 82 grounded drafts, and 79 tracked outreach sends.
 
 ## Quickstart (Windows PowerShell)
 
