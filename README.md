@@ -1,61 +1,117 @@
-# konnekt
+# Konnekt
 
-Self-hosted email enrichment pipeline for job-search outreach.
+**Self-hosted job discovery, open-web people intelligence, and grounded outreach pipeline.**
 
-Validated end-to-end (see [docs/D0_REPORT.md](docs/D0_REPORT.md) and [docs/RESULTS.md](docs/RESULTS.md)) — 346 jobs across 222 companies, 159 people, 82 grounded drafts, and 79 tracked outreach sends.
+Validated across live end-to-end runs on Windows (`346` qualified jobs across `222` companies, `159` decision-makers, `133` web-published emails, `82` personalized drafts, and `79` tracked outreach sends). See [docs/RESULTS.md](docs/RESULTS.md) for cumulative live metrics & multi-run benchmarks, and [docs/D0_REPORT.md](docs/D0_REPORT.md) for the single-company D0 validation audit.
+
+---
+
+## Key Capabilities
+
+- **3-Tier Adaptive Fetch Router (`web/`):** Escalates seamlessly from impersonating HTTP (`Scrapling` + `curl_cffi`) to stealth fetching (`Obscura`) to a headed `Patchright` Chromium browser (`Tier 3`) with automated logged-out/signed-in profile switching, human pacing, proxy rotation, SQLite page caching, and domain rate-limit budgets.
+- **19-Source Job Discovery (`sources/` & `stages/`):** Scrapes Indian and remote-first boards (`instahyre`, `wellfound`, `foundit`, `unstop`, `naukri`, `hirist`, `cutshort`, `serp-jobs`, `linkedin`, `indeed`, `glassdoor`, `remoteok`, `remotive`, `himalayas`, `weworkremotely`, `wtj`, `startup.jobs`, `hn`, `yc`) plus company `/careers` pages and Greenhouse/Lever/Ashby ATS endpoints, with remote boosting (`+0.25`) and compensation floor filtering (`>= INR 20,000/mo`).
+- **SearXNG + Fallback Dorking & Agentic Walk:** Auto-starts local Docker Desktop + `SearXNG` (`searxng_docker.py`) with automatic fallback to `DuckDuckGo` and `Bing`, combining deterministic `site_ledger` path reuse with an LLM-guided agentic walk (`people_agent.py`) and deep company research (`research.py`).
+- **OSINT Corroboration (`osint/`):** Integrates `Maigret`, `theHarvester`, and public GitHub org/profile checks (`osint_domain`, `osint_people`) while strictly isolating third-party CLI execution and filtering personal/social noise.
+- **Local-First Dual LLM Routing (`llm/`):** Routes extraction, query planning, and drafting to local Ollama (`qwen3.5:4b` / `qwen3.5:2b`, `think: false`) with optional `Groq` acceleration (`openai/gpt-oss-20b`), automatic daily `429` exhaustion tracking, JSON schema repair, and `Qwythos-9B` reserved for offline post-run ledger analysis.
+- **Evidence-Gated Outreach & Suppression (`scoring.py`, `send_manual.py`, `outreach.py`):** Scores contacts across evidence tiers (`A`/`B`/`C`), tracks replies and hard bounces in SQLite (`suppression` table), trips a port-`25` SMTP circuit breaker automatically when blocked, and enforces manual opt-in (`confirm_send=True`) for all outbound SMTP sends.
+
+---
+
+## Live Benchmark Highlights
+
+| Benchmark | Measured Result | Reference |
+|---|---|---|
+| **Single-Company E2E (`uniphore.com`, D0g)** | **`6m 50s`**, `5/5` grounded drafts, `0` fake jobs | [docs/D0_REPORT.md](docs/D0_REPORT.md) |
+| **19-Board Live Scrape (`--board all`)** | **`4m 53s` – `6m 29s`**, `147–149` qualified jobs/run | [docs/RESULTS.md](docs/RESULTS.md) |
+| **Full All-Boards E2E Run (`task-4446` / `task-4802`)** | `1h 18m` – `1h 38m` (incl. `28–36m` pre-breaker blocked port-25 wait) | [docs/RESULTS.md](docs/RESULTS.md) |
+| **Local Draft Generation (`qwen3.5:4b`)** | **`42.7s` – `47.4s`** per draft (`2s–39s` on Groq) | [docs/RESULTS.md](docs/RESULTS.md) |
+| **Manual SMTP Batch Dispatch** | **`~5.3s` per email** (`6/6` in `32s`; `11/11` in `59s`), `0` errors | [docs/RESULTS.md](docs/RESULTS.md) |
+| **Automated Test & Lint Suite** | **`675 passed`**, `ruff check src tests` clean | Verified on `main` |
+
+---
+
+## Architecture & Repository Layout
+
+```text
+src/konnekt/
+├── cli.py                 # Typer CLI commands (doctor, run-all, watch, research-all, email, draft, review, send-manual)
+├── config.py              # Pydantic Settings loaded cleanly from .env (KONNEKT_* prefix)
+├── db.py                  # SQLite schema & connection helpers (data/cache/konnekt.db)
+├── scoring.py             # Evidence tiers (A/B/C), confidence scoring, sendability gates
+├── site_ledger.py         # Persistent per-domain path & link hint memory
+├── outreach.py            # Suppression list checks, daily ramp caps, reply/bounce tracking
+├── llm/                   # Local Ollama (/api/chat) + Groq client, JSON schemas, validators
+├── osint/                 # Maigret, Holehe, theHarvester wrappers & isolated binary lookup
+├── sources/               # 19 board adapters, ATS parsers, people_agent, crawl4ai, search waterfall
+├── stages/                # Pipeline stages: discovery, job_intel_llm, research, people_e2e, email_e2e, draft_e2e, perpetual, send_manual
+└── web/                   # 3-tier Fetcher router, detect, denylist, robots, proxy pool, budget, SearXNG Docker bootstrap
+data/
+├── boards.md              # Status ledger for all 19 job boards ([live], [blocked], [deferred])
+├── domain_policy.toml     # Per-host tier ceilings, delays, daily caps, browser permissions
+├── domain_overrides.json  # Resolved domain mappings for board listings
+└── input/                 # Operator-local CSV targets, benchmark domains, and PDF resumes (gitignored where personal)
+docs/
+├── RESULTS.md             # Cumulative metrics & multi-run live benchmarks
+├── D0_REPORT.md           # Single-company D0 validation report
+├── DECISIONS.md           # Architectural policies (local-first LLM, timeouts, isolation)
+├── SPEC.md                # System specification & invariants
+├── RUNBOOK.md             # Operational runbook & troubleshooting
+└── LIVE_RUN.md            # PowerShell operator guide for live execution
+tests/                     # 675 automated unit, replay, and integration tests
+```
+
+---
 
 ## Quickstart (Windows PowerShell)
-
-The operator uses `.\.venv`; the agent uses `.\.venv-agent`. The agent environment is a workspace copy configured for the Codex Python runtime.
 
 ```powershell
 py -3.12 -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install --upgrade pip
-pip install -e ".[dev]"
+pip install -e ".[dev,fast,browser,search,osint]"
 Copy-Item .env.example .env
-konnekt doctor
+.\.venv\Scripts\konnekt.exe doctor
 ```
 
-## Offline demo
+> **Note:** Live discovery and drafting expect `data/input/companies.csv`, an ingested resume profile (`profile.json` / `profiles` table), and local Ollama (`ollama pull qwen3.5:4b`). See [docs/QUICKSTART.md](docs/QUICKSTART.md) and [docs/LIVE_RUN.md](docs/LIVE_RUN.md).
 
-The committed demo inputs are fictional and use the reserved `.invalid` domain.
-Run the end-to-end replay without network, SMTP, or LLM calls:
+---
+
+## Core CLI Commands
+
+| Command | Purpose |
+|---|---|
+| `konnekt doctor` | Validate Python, `.env`, DB, Ollama/Groq LLMs, Docker/SearXNG, OSINT binaries, and port `25` |
+| `konnekt run-all --board all --max-companies 25 --live` | Full E2E pipeline: board scrape -> discovery -> `job_intel` -> OSINT -> research -> people -> email -> draft -> review CSV |
+| `konnekt research-all --max-companies 25 --live` | Run targeted open-web search & ledger research across already-discovered companies |
+| `konnekt watch --boards all --all-locations --any-start --no-smtp --max-cycles 2 --live` | Bounded continuous discovery + agentic walk (`smtp_send_enabled=False`) |
+| `konnekt single-check --company <name> --domain <domain>` | Diagnostic single-company check across discovery, dorks, and agentic walk (zero sends) |
+| `konnekt send-manual --person-id <id> --to <email> --confirm-send` | Explicitly authorized single-email SMTP send with resume attachment |
+| `konnekt export-run-summary` | Export aggregate stage counts to `data/output/run_summary.json` (PII-free) |
+
+---
+
+## Offline Replay Demo (Zero Network / Zero LLM)
+
+Committed demo fixtures use reserved `.invalid` domains and run offline:
 
 ```powershell
-konnekt enrich tests/fixtures/sample_contacts.csv --replay data/fixtures/sample --force
-konnekt report --since 30
-konnekt people --company Acme --domain acme.invalid --replay data/fixtures/people/sample
+.\.venv\Scripts\konnekt.exe enrich tests/fixtures/sample_contacts.csv --replay data/fixtures/sample --force
+.\.venv\Scripts\konnekt.exe report --since 30
+.\.venv\Scripts\konnekt.exe people --company Acme --domain acme.invalid --replay data/fixtures/people/sample
 ```
 
-`konnekt verify` and live `konnekt enrich` require a real
-`KONNEKT_SMTP_MAIL_FROM` only when `KONNEKT_SMTP_VERIFY_MODE=domain`. Live
-discovery, people search, walk, and enrichment also require the operator's
-`data/input/companies.csv` and an ingested resume profile. Preview network work
-with each command's `--dry-run` option. All web requests go through the policy
-router; no command sends email.
-
-To seed a candidate company file from the approved public hiring sources, review
-the request plan with `konnekt seed-companies --dry-run`, then run
-`konnekt seed-companies`. At least 8 companies must pass the official-domain,
-DNS, homepage, hiring-signal, role, and deduplication checks.
-`konnekt run-daily --seed` can seed first when the companies file is missing
-or empty. See [docs/LIVE_RUN.md](docs/LIVE_RUN.md) for the operator's full
-PowerShell sequence and host-stop behavior.
-
-`konnekt export-run-summary` writes only aggregate counts to
-`data/output/run_summary.json`; it excludes names, emails, URLs, and page text.
-
-For optional live people search, configure `KONNEKT_SEARXNG_BASE_URL` to use
-local SearxNG; otherwise the logged-out DuckDuckGo adapter parses search
-snippets through the policy router. Search result URLs are never fetched.
-
-The tier benchmark uses `data/input/benchmark_domains.txt` (falling back to
-`data/input/benchmark_domains.template.txt` with a notice if absent; copy with
-`Copy-Item data/input/benchmark_domains.template.txt data/input/benchmark_domains.txt`):
+For tier benchmarking:
 
 ```powershell
+Copy-Item data/input/benchmark_domains.template.txt data/input/benchmark_domains.txt
 python scripts/benchmark_tiers.py --domains data/input/benchmark_domains.txt --dry-run
 ```
 
-The live benchmark has not been run.
+---
+
+## Safety & Guardrails
+
+- **No silent emailing:** No automated pipeline stage sends email (`smtp_send_enabled=False` by default); outbound sends require explicit operator approval and automatically skip entries in `suppression` or `outreach`.
+- **PII & Credential Hygiene:** `.env`, SQLite DBs (`data/cache/`), personal resumes, and output drafts/CSVs are gitignored; `export-run-summary` excludes names, emails, and raw page bodies.
+- **Policy-Governed Fetching:** Every request routes through `Fetcher`, enforcing denylists, rate-limit budgets, proxy rotation, and bounded challenge handling.
