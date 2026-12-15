@@ -285,6 +285,8 @@ async def run_email_e2e(
         keys = keys[:max_companies]
 
     result = EmailE2EResult()
+    smtp_active = smtp_enabled and not dry_run
+    smtp_timeouts = 0
 
     for domain in keys:
         company_rows = by_company[domain][:max_people_per_company]
@@ -298,7 +300,7 @@ async def run_email_e2e(
                     settings=settings,
                     company=company_name,
                     domain=domain,
-                    smtp_enabled=smtp_enabled and not dry_run,
+                    smtp_enabled=smtp_active,
                     mx_resolver=mx_resolver,
                     probe_fn=probe_fn,
                 )
@@ -311,6 +313,19 @@ async def run_email_e2e(
                     )
                 )
                 continue
+
+            if smtp_active and any(
+                "SMTP unreachable" in (c.notes or "")
+                or "SMTPConnectTimeoutError" in (c.notes or "")
+                for c in candidates
+            ):
+                smtp_timeouts += 1
+                if smtp_timeouts >= 2:
+                    smtp_active = False
+                    telemetry.emit(
+                        "SMTP",
+                        "port 25 unreachable across 2 probes; disabling live SMTP for run",
+                    )
 
             verified_send = sum(
                 1 for c in candidates

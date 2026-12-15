@@ -160,10 +160,19 @@ def test_emails_filters_support_and_role_inboxes() -> None:
 
     found = _emails(
         "Email support@uniphore.com, qforsalessupport@uniphore.com, "
-        "noreply@uniphore.com, flags@2x.webp, globe@3x.svg, icon@2x.avif "
+        "noreply@uniphore.com, flags@2x.webp, globe@3x.svg, icon@2x.avif, "
+        "first.last@uniphore.com, jdoe@uniphore.com "
         "or umesh.sachdev@uniphore.com"
     )
     assert found == ["umesh.sachdev@uniphore.com"]
+
+
+def test_placeholder_company_names_are_skipped() -> None:
+    from konnekt.stages.research import _is_placeholder_company_name
+
+    assert _is_placeholder_company_name("66369 Ai Or Ai Ml Intern Job")
+    assert _is_placeholder_company_name("AI / ML Intern Job")
+    assert not _is_placeholder_company_name("Uniphore")
 
 
 def test_queries_and_relevance_guard_clean_slash_aliases() -> None:

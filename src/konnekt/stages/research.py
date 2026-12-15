@@ -78,6 +78,10 @@ _ASSET_EMAIL_SUFFIXES = (
     ".png", ".jpg", ".jpeg", ".webp", ".svg", ".gif", ".avif", ".ico", ".bmp",
     ".woff", ".woff2", ".ttf", ".css", ".js",
 )
+_PLACEHOLDER_EMAIL_LOCALS = frozenset({
+    "first.last", "firstlast", "flast", "first", "lastf",
+    "jdoe", "doej", "john", "jane", "user", "name", "example", "test", "yourname",
+})
 
 
 def _emails(text: str) -> list[str]:
@@ -86,6 +90,8 @@ def _emails(text: str) -> list[str]:
         low = value.lower()
         local = low.split("@", 1)[0]
         if low.endswith(_ASSET_EMAIL_SUFFIXES) or "@2x." in low or "@3x." in low:
+            continue
+        if local in _PLACEHOLDER_EMAIL_LOCALS:
             continue
         if local in _ROLE_INBOX_LOCAL_PARTS or local.endswith(("support", "noreply", "no-reply")):
             continue
@@ -144,6 +150,10 @@ def _queries(company: str, role: str, domain: str, *, bangalore: bool = False) -
         f'site:github.com "{clean_company}"{loc}',
         f'site:{domain} (team OR people OR leadership OR about OR engineering OR blog OR press)',
         f'"{domain}" "@{domain}" (email OR contact OR engineering OR team OR recruiter)',
+        (
+            f'"{clean_company}" '
+            '("@gmail.com" OR "@proton.me" OR "@pm.me" OR "@outlook.com" OR "@yahoo.com")'
+        ),
         f'"{clean_company}" '
         "(site:medium.com OR site:substack.com OR site:dev.to OR site:huggingface.co)",
         (
@@ -373,6 +383,35 @@ async def research_company(
             return []
 
     try:
+        # Seed from known site_ledger intel for this domain before spending search queries.
+        if not dry_run:
+            try:
+                from konnekt.site_ledger import get_site_intel
+
+                intel = get_site_intel(settings.db_path, domain)
+                if intel:
+                    ledger_urls: list[str] = []
+                    pp = str(intel.get("people_path") or "").strip()
+                    if pp.startswith("/"):
+                        ledger_urls.append(f"https://{domain}{pp}")
+                    for hint in intel.get("link_hints") or []:
+                        h_str = str(hint).strip()
+                        if h_str.startswith(("http://", "https://")) and h_str not in ledger_urls:
+                            ledger_urls.append(h_str)
+                    for l_url in ledger_urls[:3]:
+                        if l_url in seen_urls or result.pages_fetched >= budget.max_fetches:
+                            break
+                        seen_urls.add(l_url)
+                        try:
+                            lpage = await fetcher.fetch(l_url, purpose="person")
+                            result.pages_fetched += 1
+                            for em in _emails(lpage.html):
+                                if em not in result.emails:
+                                    result.emails.append(em)
+                        except Exception:
+                            continue
+            except Exception:
+                pass
         while queue and result.queries_used < budget.max_queries:
             if time.monotonic() - started >= budget.wall_clock_seconds:
                 result.stop_reason = "wall_clock_budget"
@@ -826,6 +865,14 @@ async def research_company(
     return result
 
 
+def _is_placeholder_company_name(name: str) -> bool:
+    cleaned = (name or "").strip()
+    if not cleaned or cleaned[0].isdigit():
+        return True
+    low = cleaned.lower()
+    return any(m in low for m in ("ai or ai ml", "intern job", "jobs in "))
+
+
 async def run_research(
     settings: Settings,
     *,
@@ -855,13 +902,18 @@ async def run_research(
         (profile_id,),
     ).fetchall()
     conn.close()
-    if max_companies is not None:
-        rows = rows[:max_companies]
-    results: list[ResearchResult] = []
+    filtered_rows = []
     for row in rows:
         domain = (row["domain"] or "").strip().lower()
-        if not domain or is_synthetic_domain(domain):
+        name = (row["name"] or "").strip()
+        if not domain or is_synthetic_domain(domain) or _is_placeholder_company_name(name):
             continue
+        filtered_rows.append(row)
+    if max_companies is not None:
+        filtered_rows = filtered_rows[:max_companies]
+    results: list[ResearchResult] = []
+    for row in filtered_rows:
+        domain = (row["domain"] or "").strip().lower()
         results.append(
             await research_company(
                 settings,

@@ -276,6 +276,13 @@ async def run_perpetual_loop(
                     if filtered:
                         raw_jobs = filtered
                 clean_jobs: list[Job] = []
+                resolved_cache: dict[str, str | None] = {}
+                _board_names = {
+                    "indeed", "glassdoor", "linkedin", "wellfound", "naukri",
+                    "foundit", "hirist", "cutshort", "unstop", "instahyre",
+                    "remoteok", "remotive", "himalayas", "weworkremotely",
+                    "startup.jobs", "ycombinator", "y combinator",
+                }
                 for job in raw_jobs:
                     excluded, _ = is_excluded_low_value_company(
                         job.company, job.description or ""
@@ -284,9 +291,14 @@ async def run_perpetual_loop(
                         continue
                     dom = (job.domain or "").strip().lower()
                     if is_synthetic_domain(dom):
-                        resolved, _ = await resolve_company(job.company, fetcher=active_fetcher)
-                        if resolved:
-                            job = job.model_copy(update={"domain": resolved})
+                        comp_key = (job.company or "").strip().lower()
+                        if comp_key in _board_names or (comp_key and comp_key[0].isdigit()):
+                            continue
+                        if comp_key not in resolved_cache:
+                            resolved, _ = await resolve_company(job.company, fetcher=active_fetcher)
+                            resolved_cache[comp_key] = resolved
+                        if resolved_cache[comp_key]:
+                            job = job.model_copy(update={"domain": resolved_cache[comp_key]})
                     clean_jobs.append(job)
                 if clean_jobs:
                     persist_jobs(clean_jobs, run_settings, profile_id=profile_id)
