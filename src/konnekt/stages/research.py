@@ -386,15 +386,16 @@ async def research_company(
         # Seed from known site_ledger intel for this domain before spending search queries.
         if not dry_run:
             try:
-                from konnekt.site_ledger import get_site_intel
+                from konnekt.site_ledger import lookup_site_intel
 
-                intel = get_site_intel(settings.db_path, domain)
+                intel = lookup_site_intel(settings.db_path, domain)
                 if intel:
                     ledger_urls: list[str] = []
-                    pp = str(intel.get("people_path") or "").strip()
-                    if pp.startswith("/"):
-                        ledger_urls.append(f"https://{domain}{pp}")
-                    for hint in intel.get("link_hints") or []:
+                    for pp in intel.people_paths or []:
+                        p_str = str(pp).strip()
+                        if p_str.startswith("/"):
+                            ledger_urls.append(f"https://{domain}{p_str}")
+                    for hint in intel.link_hints or []:
                         h_str = str(hint).strip()
                         if h_str.startswith(("http://", "https://")) and h_str not in ledger_urls:
                             ledger_urls.append(h_str)
