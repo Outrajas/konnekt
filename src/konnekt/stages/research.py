@@ -24,7 +24,12 @@ from konnekt.db import connect, init_schema
 from konnekt.job_intel import extract_salary
 from konnekt.models import PersonCandidate
 from konnekt.sources.domains import is_synthetic_domain
-from konnekt.sources.people import _is_probable_name, extract_people
+from konnekt.sources.people import (
+    _is_probable_name,
+    extract_people,
+    is_academic_email,
+    is_student_or_intern_profile,
+)
 from konnekt.sources.search import (
     SearchExhausted,
     build_search_provider,
@@ -115,6 +120,8 @@ def _emails(text: str) -> list[str]:
         if local in _PLACEHOLDER_EMAIL_LOCALS:
             continue
         if local in _ROLE_INBOX_LOCAL_PARTS or local.endswith(("support", "noreply", "no-reply")):
+            continue
+        if is_academic_email(low):
             continue
         out.add(low)
     return sorted(out)
@@ -386,6 +393,8 @@ async def _github_public_emails(
             if not comp_ok:
                 # Avoid attributing unrelated GitHub strangers matched only on full name.
                 continue
+            if is_student_or_intern_profile("", profile_html):
+                continue
             if name_ok and comp_ok:
                 for em in _emails(profile_html):
                     if "users.noreply.github.com" not in em and em not in seen_emails:
@@ -443,6 +452,8 @@ async def _github_public_emails(
                         patch_url, min_tier=1, max_tier=1, purpose="person"
                     )
                     patch_txt = patch_resp.html or ""
+                    if is_student_or_intern_profile("", patch_txt[:1500]):
+                        continue
                     for em in _emails(patch_txt[:2000]):
                         if "users.noreply.github.com" not in em and em not in seen_emails:
                             seen_emails.add(em)
@@ -460,12 +471,37 @@ async def _github_org_contributor_emails(
     """Lookup contributor names & commit emails from the company's own GitHub org."""
     if not hasattr(fetcher, "policy"):
         return []
-    dom_stem = (domain or "").lower().removeprefix("www.").split(".", 1)[0]
+    dom_bare = (domain or "").lower().removeprefix("www.")
+    dom_stem = dom_bare.split(".", 1)[0]
     comp_slug = re.sub(r"[^a-z0-9-]+", "", _clean_company_for_search(company).lower())
     slugs = [s for s in dict.fromkeys((dom_stem, comp_slug)) if len(s) >= 3]
     found: list[tuple[str, str, str]] = []
     seen_emails: set[str] = set()
     for slug in slugs[:2]:
+        try:
+            u_resp = await fetcher.fetch(
+                f"https://api.github.com/users/{slug}",
+                min_tier=1,
+                max_tier=1,
+                purpose="person",
+            )
+            u_raw = (u_resp.html or "").strip()
+            if u_raw.startswith("{"):
+                u_info = json.loads(u_raw)
+                if isinstance(u_info, dict) and u_info.get("login"):
+                    if is_student_or_intern_profile("", str(u_info.get("bio") or "")):
+                        continue
+                    if str(u_info.get("type") or "") == "User":
+                        meta = " ".join(
+                            str(u_info.get(k) or "")
+                            for k in ("blog", "company", "email")
+                        ).lower()
+                        if dom_bare and dom_bare not in meta and (
+                            not dom_stem or len(dom_stem) < 3 or dom_stem not in meta
+                        ):
+                            continue
+        except Exception:  # noqa: BLE001
+            pass
         try:
             resp = await fetcher.fetch(
                 f"https://api.github.com/users/{slug}/repos?sort=updated&per_page={max_repos}",
@@ -479,7 +515,9 @@ async def _github_org_contributor_emails(
         if not isinstance(repos, list) or not repos:
             continue
         non_forks = [r for r in repos if not r.get("fork")]
-        target_repos = (non_forks or repos)[:max_repos]
+        if not non_forks:
+            continue
+        target_repos = non_forks[:max_repos]
         for repo in target_repos:
             full_name = str(repo.get("full_name") or "").strip()
             if not full_name:
@@ -496,8 +534,11 @@ async def _github_org_contributor_emails(
                 if m_from:
                     author_name = m_from.group(1).strip().strip('"')
                     email = m_from.group(2).strip().lower()
+                    if is_student_or_intern_profile(author_name, patch_txt[:1500]):
+                        continue
                     if (
                         "users.noreply.github.com" not in email
+                        and not is_academic_email(email)
                         and email not in seen_emails
                         and email in _emails(email)
                     ):
@@ -583,6 +624,8 @@ def _upsert_person(
     from konnekt.sources.people import _has_role_keyword
 
     if not _is_probable_name(candidate.name) or not candidate.title:
+        return None
+    if is_student_or_intern_profile(candidate.title, candidate.snippet):
         return None
     if not _has_role_keyword(candidate.title):
         return None

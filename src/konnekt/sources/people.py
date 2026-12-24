@@ -55,9 +55,60 @@ _ROLE_KEYWORDS: tuple[str, ...] = (
     "cto", "ceo", "coo", "cfo", "vp", "vice president", "president",
     "analyst", "consultant", "architect", "specialist", "recruiter",
     "talent", "hr", "people ops", "people partner", "officer",
-    "intern", "associate", "principal", "staff", "chief", "coordinator",
+    "associate", "principal", "staff", "chief", "coordinator",
     "administrator", "executive", "assistant",
 )
+
+_RECRUITER_GUARD_RE = re.compile(
+    r"\b(university recruit\w*|campus recruit\w*|campus talent|"
+    r"intern program\w*|talent acquisition|human resources|"
+    r"recruiting coordinator|recruiter)\b",
+    re.I,
+)
+_STUDENT_TITLE_RE = re.compile(
+    r"\b(student|undergraduate|undergrad|grad student|graduate student|"
+    r"phd candidate|phd student|doctoral|postdoc|b\.?tech|m\.?tech|b\.?e\.?|"
+    r"b\.?sc|m\.?sc|mba candidate|intern|internship|co-op|trainee|apprentice|"
+    r"mentee|fellow|campus ambassador|student ambassador|job seeker|"
+    r"class of 20\d\d|fresher)\b",
+    re.I,
+)
+_STUDENT_CONTEXT_RE = re.compile(
+    r"\b(student at|studying at|pursuing (?:b\.?tech|m\.?tech|b\.?e|b\.?sc|"
+    r"m\.?sc|bachelor|master|phd|computer science)|undergraduate at|"
+    r"class of 20\d\d|graduating 20\d\d|seeking (?:an? )?(?:internship|"
+    r"full[- ]time|opportunities)|former (?:ai |ml |swe |software )?intern|"
+    r"incoming intern|open to work|education:\s*[a-z0-9 .,'-]*?(?:university|"
+    r"college|institute))\b",
+    re.I,
+)
+_ACADEMIC_LOCAL_PREFIXES = ("student", "students", "alumni", "admissions", "registrar")
+
+
+def is_academic_email(email: str) -> bool:
+    """Return True when email belongs to a university/academic domain or student alias."""
+    low = (email or "").strip().lower()
+    if "@" not in low:
+        return False
+    local, dom = low.split("@", 1)
+    if dom.endswith(".edu") or ".edu." in dom or ".ac." in dom:
+        return True
+    if any(local == p or local.startswith(p + ".") for p in _ACADEMIC_LOCAL_PREFIXES):
+        return True
+    return False
+
+
+def is_student_or_intern_profile(title: str = "", context: str = "") -> bool:
+    """Return True when title or bio indicates a student/intern/applicant, not a hiring lead."""
+    t = " ".join((title or "").split())
+    c = " ".join((context or "").split())
+    if _STUDENT_CONTEXT_RE.search(c):
+        return True
+    if t and _STUDENT_TITLE_RE.search(t):
+        if _RECRUITER_GUARD_RE.search(t):
+            return False
+        return True
+    return False
 
 # Name connectors that may be lowercase in real names (Maria de la Cruz).
 _NAME_CONNECTORS: frozenset[str] = frozenset({
@@ -194,6 +245,8 @@ def _is_other_company_attribution(title: str, company: str) -> bool:
 
 def _has_role_keyword(text: str) -> bool:
     if not text:
+        return False
+    if is_student_or_intern_profile(text):
         return False
     low = text.lower()
     return any(k in low for k in _ROLE_KEYWORDS)

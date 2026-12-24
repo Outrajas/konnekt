@@ -512,6 +512,8 @@ def parse_person_snippet(hit: SearchHit, expected_company: str = "") -> PersonCa
       "Jane Smith - Head of Talent at Augury"
       "Jane Smith - Head of Talent - Augury | LinkedIn"
     """
+    from konnekt.sources.people import _is_probable_name, is_student_or_intern_profile
+
     text = " ".join(f"{hit.title} {hit.snippet}".split())
     text = re.sub(r"\s*\|\s*(LinkedIn|X|Twitter)\s*$", "", text, flags=re.IGNORECASE)
 
@@ -523,15 +525,18 @@ def parse_person_snippet(hit: SearchHit, expected_company: str = "") -> PersonCa
         text,
     )
     if match:
-        company = expected_company or match.group("company").strip()
-        return PersonCandidate(
-            name=match.group("name").strip(),
-            title=match.group("title").strip(),
-            company=company,
-            url=hit.url,
-            snippet=hit.snippet,
-            source="search-snippet",
-        )
+        cand_name = match.group("name").strip()
+        cand_title = match.group("title").strip()
+        if _is_probable_name(cand_name) and not is_student_or_intern_profile(cand_title, text):
+            company = expected_company or match.group("company").strip()
+            return PersonCandidate(
+                name=cand_name,
+                title=cand_title,
+                company=company,
+                url=hit.url,
+                snippet=hit.snippet,
+                source="search-snippet",
+            )
 
     # Pattern 2 (fallback): name - title - Company [| LinkedIn]
     if expected_company:
@@ -544,14 +549,17 @@ def parse_person_snippet(hit: SearchHit, expected_company: str = "") -> PersonCa
             re.IGNORECASE,
         )
         if match:
-            return PersonCandidate(
-                name=match.group("name").strip(),
-                title=match.group("title").strip(),
-                company=expected_company,
-                url=hit.url,
-                snippet=hit.snippet,
-                source="search-snippet",
-            )
+            cand_name = match.group("name").strip()
+            cand_title = match.group("title").strip()
+            if _is_probable_name(cand_name) and not is_student_or_intern_profile(cand_title, text):
+                return PersonCandidate(
+                    name=cand_name,
+                    title=cand_title,
+                    company=expected_company,
+                    url=hit.url,
+                    snippet=hit.snippet,
+                    source="search-snippet",
+                )
 
     return None
 

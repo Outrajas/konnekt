@@ -21,6 +21,7 @@ from konnekt.sources.consolidated import (
     is_excluded_low_value_company,
 )
 from konnekt.sources.domains import is_synthetic_domain
+from konnekt.sources.people import is_academic_email, is_student_or_intern_profile
 from konnekt.sources.people_agent import find_people_agentic
 from konnekt.sources.search import build_search_provider
 from konnekt.stages.domains_resolve import resolve_company
@@ -139,6 +140,8 @@ def _is_clean_email(email: str) -> bool:
         return False
     if local in {"you", "your.email", "abc", "example", "test", "jdoe", "jane.doe", "first.last"}:
         return False
+    if is_academic_email(em):
+        return False
     return True
 
 
@@ -205,10 +208,13 @@ async def _persist_walk_results(
     source_label: str = "perpetual_web",
 ) -> tuple[int, int]:
     """Persist discovered people, passive/SMTP-verified emails, and return counts."""
+    filtered_people = [
+        p for p in people if not is_student_or_intern_profile(p.title, p.snippet)
+    ]
     persisted = _persist_people_rows(
         settings,
         company_id=company_id,
-        people=people,
+        people=filtered_people,
         profile_id=profile_id,
     )
     verified_count = 0

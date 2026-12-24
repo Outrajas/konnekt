@@ -24,7 +24,12 @@ from bs4 import BeautifulSoup, Tag
 from pydantic import BaseModel, Field
 
 from konnekt.models import PersonCandidate
-from konnekt.sources.people import _is_probable_name, extract_people
+from konnekt.sources.people import (
+    _is_probable_name,
+    extract_people,
+    is_academic_email,
+    is_student_or_intern_profile,
+)
 
 log = logging.getLogger(__name__)
 
@@ -184,6 +189,7 @@ def _page_relevant_to_company(html: str, company: str, current_url: str, base_or
 
 def _extract_page_emails(html: str) -> list[str]:
     out: list[str] = []
+    low_html = (html or "").lower()
     for raw in _EMAIL_RE.findall(html or ""):
         email = raw.lower()
         if email.endswith(_ASSET_EMAIL_EXTS):
@@ -193,6 +199,13 @@ def _extract_page_emails(html: str) -> list[str]:
             continue
         if dom in _PLACEHOLDER_EMAIL_DOMAINS or "ingest.sentry.io" in dom or "sentry.io" == dom:
             continue
+        if is_academic_email(email):
+            continue
+        idx = low_html.find(email)
+        if idx != -1:
+            win = low_html[max(0, idx - 140) : idx + len(email) + 140]
+            if is_student_or_intern_profile("", win):
+                continue
         if email not in out:
             out.append(email)
     return out
@@ -397,6 +410,8 @@ _NAV_BLOCKLIST: frozenset[str] = frozenset({
 
 def _attribution_ok(proposed: DecisionPerson, html: str) -> bool:
     if not proposed.name:
+        return False
+    if is_student_or_intern_profile(proposed.title, proposed.evidence_note):
         return False
     # Direct stoplist: reject if ANY word is a nav/product term.
     # "Compare Features Across Plans" -> rejected on "compare".

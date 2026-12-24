@@ -916,7 +916,11 @@ def _step_log(step: str, msg: str) -> None:
 
 def promote_deep_findings_to_db(db_path: Path, jsonl_path: Path) -> dict[str, int]:
     """Promote clean people & web emails from deep JSONL findings into SQLite tables."""
-    from konnekt.sources.people import _is_probable_name
+    from konnekt.sources.people import (
+        _is_probable_name,
+        is_academic_email,
+        is_student_or_intern_profile,
+    )
     from konnekt.stages.people_e2e import _split_name
     from konnekt.stages.perpetual import _is_clean_email
     from konnekt.stages.research import is_personal_email
@@ -976,7 +980,7 @@ def promote_deep_findings_to_db(db_path: Path, jsonl_path: Path) -> dict[str, in
                     pname, ptitle = [x.strip() for x in text.split(" - ", 1)]
                 else:
                     pname, ptitle = text, "Team Member"
-                if not _is_probable_name(pname):
+                if not _is_probable_name(pname) or is_student_or_intern_profile(ptitle, notes):
                     continue
                 first, last = _split_name(pname)
                 if not first:
@@ -1002,6 +1006,8 @@ def promote_deep_findings_to_db(db_path: Path, jsonl_path: Path) -> dict[str, in
             for em_raw in rec.get("emails") or []:
                 em = str(em_raw or "").strip().lower()
                 if not _is_clean_email(em) or "users.noreply.github.com" in em:
+                    continue
+                if is_academic_email(em) or is_student_or_intern_profile("", notes):
                     continue
                 if "gserviceaccount.com" in em:
                     continue

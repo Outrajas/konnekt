@@ -497,3 +497,49 @@ def test_hr_walk_targets_only_companies_missing_hr_mail(tmp_path, monkeypatch) -
     assert seen_domains == ["needhr.ai"]
     assert stats.companies_enriched == 1
     assert stats.emails_verified >= 1
+
+
+def test_student_academic_and_github_fork_filters(tmp_path) -> None:
+    from konnekt.models import SearchHit
+    from konnekt.sources.people import is_academic_email, is_student_or_intern_profile
+    from konnekt.sources.search import parse_person_snippet
+    from konnekt.stages import research
+
+    assert is_academic_email("student@e.ntu.edu.sg") is True
+    assert is_academic_email("alum@bu.edu") is True
+    assert is_academic_email("hiring@acme.ai") is False
+
+    assert is_student_or_intern_profile("Former AI Intern", "PSG College B.Tech") is True
+    assert is_student_or_intern_profile("AI Intern", "Seeking summer 2027") is True
+    assert is_student_or_intern_profile("University Recruiter", "Hiring grads") is False
+
+    assert (
+        parse_person_snippet(
+            SearchHit(
+                title="Rohan Patel - B.Tech Student / Former AI Intern at Acme | LinkedIn",
+                url="https://www.linkedin.com/in/rohan-patel",
+                snippet="Education: Drexel University",
+            ),
+            expected_company="Acme",
+        )
+        is None
+    )
+
+    class ForkOnlyFetcher:
+        policy = object()
+
+        async def fetch(self, url: str, **kwargs):
+            class Resp:
+                html = ""
+
+            resp = Resp()
+            if "api.github.com/users/anthropic/repos" in url:
+                resp.html = '[{"full_name": "Anthropic/react", "fork": true}]'
+            elif url.endswith("/Anthropic/react/commit/HEAD.patch"):
+                resp.html = "From: Student Dev <student.dev@mit.edu>\n"
+            return resp
+
+    res = asyncio.run(
+        research._github_org_contributor_emails("Anthropic", "anthropic.com", ForkOnlyFetcher())
+    )
+    assert res == []
