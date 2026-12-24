@@ -512,6 +512,33 @@ def test_student_academic_and_github_fork_filters(tmp_path) -> None:
     assert is_student_or_intern_profile("Former AI Intern", "PSG College B.Tech") is True
     assert is_student_or_intern_profile("AI Intern", "Seeking summer 2027") is True
     assert is_student_or_intern_profile("University Recruiter", "Hiring grads") is False
+    # Regression checks for false positives fixed after student guard audit
+    assert (
+        is_student_or_intern_profile("to be announced", "ZS role for BE/BTech graduates")
+        is False
+    )
+    assert (
+        is_student_or_intern_profile(
+            "Talent Acquisition Specialist",
+            "A former intern publicly described converting into a Junior Data Analyst.",
+        )
+        is False
+    )
+    assert (
+        is_student_or_intern_profile(
+            "The current employer posting says the six-month onsite Data Engineering Intern "
+            "will work directly with the founders.",
+            "",
+        )
+        is False
+    )
+    assert (
+        is_student_or_intern_profile(
+            "Delivery Lead",
+            "Experience: Askable · Education: University of Queensland",
+        )
+        is False
+    )
 
     assert (
         parse_person_snippet(

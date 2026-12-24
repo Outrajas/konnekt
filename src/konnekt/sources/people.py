@@ -60,14 +60,22 @@ _ROLE_KEYWORDS: tuple[str, ...] = (
 )
 
 _RECRUITER_GUARD_RE = re.compile(
-    r"\b(university recruit\w*|campus recruit\w*|campus talent|"
+    r"\b(university recruit\w*|campus recruit\w*|campus hiring|"
+    r"campus onboarding|campus talent|early[- ]careers?|"
     r"intern program\w*|talent acquisition|human resources|"
-    r"recruiting coordinator|recruiter)\b",
+    r"recruiting coordinator|recruiter|hiring team|careers page|"
+    r"employer posting|job posting|invites (?:undergraduate|graduate))\b",
+    re.I,
+)
+_SENIOR_WORKING_ROLE_RE = re.compile(
+    r"\b(delivery lead|coordinator|manager|director|vp|vice president|"
+    r"cto|ceo|coo|cfo|founder|co-founder|head of|principal|staff|"
+    r"talent acquisition|recruiter|human resources)\b",
     re.I,
 )
 _STUDENT_TITLE_RE = re.compile(
     r"\b(student|undergraduate|undergrad|grad student|graduate student|"
-    r"phd candidate|phd student|doctoral|postdoc|b\.?tech|m\.?tech|b\.?e\.?|"
+    r"phd candidate|phd student|doctoral|postdoc|b\.?tech|m\.?tech|"
     r"b\.?sc|m\.?sc|mba candidate|intern|internship|co-op|trainee|apprentice|"
     r"mentee|fellow|campus ambassador|student ambassador|job seeker|"
     r"class of 20\d\d|fresher)\b",
@@ -76,10 +84,13 @@ _STUDENT_TITLE_RE = re.compile(
 _STUDENT_CONTEXT_RE = re.compile(
     r"\b(student at|studying at|pursuing (?:b\.?tech|m\.?tech|b\.?e|b\.?sc|"
     r"m\.?sc|bachelor|master|phd|computer science)|undergraduate at|"
-    r"class of 20\d\d|graduating 20\d\d|seeking (?:an? )?(?:internship|"
-    r"full[- ]time|opportunities)|former (?:ai |ml |swe |software )?intern|"
-    r"incoming intern|open to work|education:\s*[a-z0-9 .,'-]*?(?:university|"
-    r"college|institute))\b",
+    r"b\.?tech in|class of 20\d\d|graduating 20\d\d|"
+    r"seeking (?:an? )?(?:internship|full[- ]time|opportunities)|"
+    r"incoming intern|open to work)\b",
+    re.I,
+)
+_FORMER_INTERN_RE = re.compile(
+    r"\bformer (?:ai |ml |swe |software |research |data )?intern\b",
     re.I,
 )
 _ACADEMIC_LOCAL_PREFIXES = ("student", "students", "alumni", "admissions", "registrar")
@@ -102,10 +113,32 @@ def is_student_or_intern_profile(title: str = "", context: str = "") -> bool:
     """Return True when title or bio indicates a student/intern/applicant, not a hiring lead."""
     t = " ".join((title or "").split())
     c = " ".join((context or "").split())
+    combined = f"{t} {c}".strip()
+    is_recruiter = bool(_RECRUITER_GUARD_RE.search(combined))
     if _STUDENT_CONTEXT_RE.search(c):
+        if is_recruiter and not re.search(
+            r"\b(student at|studying at|pursuing|class of 20\d\d|"
+            r"graduating 20\d\d|open to work)\b",
+            c,
+            re.I,
+        ):
+            return False
         return True
+    if _FORMER_INTERN_RE.search(combined) and not is_recruiter:
+        if not (t and _SENIOR_WORKING_ROLE_RE.search(t)):
+            return True
     if t and _STUDENT_TITLE_RE.search(t):
-        if _RECRUITER_GUARD_RE.search(t):
+        if is_recruiter and not re.search(
+            r"\b(student|intern|internship|undergrad|undergraduate|fresher)\b",
+            t,
+            re.I,
+        ):
+            return False
+        if _RECRUITER_GUARD_RE.search(t) and not re.search(r"\bintern\b", t, re.I):
+            return False
+        # Recruiting / job-posting snippets (e.g. 'inviting B.Tech interns') mention students
+        # inside a recruiter or careers page context without naming a student person.
+        if is_recruiter:
             return False
         return True
     return False
