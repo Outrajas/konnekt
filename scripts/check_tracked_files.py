@@ -24,7 +24,11 @@ def tracked_file_violations(root: Path, tracked_paths: list[str]) -> list[str]:
         parts = normalized.split("/")
         forbidden_path = (
             normalized == ".env"
-            or (normalized.startswith("data/input/") and normalized != "data/input/.gitkeep")
+            or (
+                normalized.startswith("data/input/")
+                and normalized
+                not in {"data/input/.gitkeep", "data/input/benchmark_domains.template.txt"}
+            )
             or normalized == "data/profile.json"
             or normalized.startswith("data/output/")
             or parts[0] in {"bin", ".venv", ".venv-agent"}
