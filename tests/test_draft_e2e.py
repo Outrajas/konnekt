@@ -358,3 +358,20 @@ def test_run_e2e_drafts_person_even_without_job_row(settings) -> None:
     result = asyncio.run(run_draft_e2e(settings, profile_id="ai_ml", max_people=5, llm_client=fake))
     assert result.total_drafted == 1
     assert result.total_persisted == 1
+
+
+def test_applied_ai_draft_includes_konnekt_pipeline_proof(settings, seeded) -> None:
+    row = _fetch_person_job(settings, seeded["person_id"])
+    person = dict(row)
+    dry = asyncio.run(
+        generate_draft_for_person(
+            person,
+            {"email": "jane.smith@augury.com"},
+            {"title": "Applied AI / LLM Engineer Intern"},
+            {"track": "ai_ml", "skills": ["python", "rag"], "notes": ""},
+            "Augury",
+            dry_run=True,
+        )
+    )
+    assert "end-to-end" in dry.body.lower()
+    assert "konnekt" in dry.body.lower()

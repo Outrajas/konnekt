@@ -75,6 +75,7 @@ def _ensure_utf8_output() -> None:
             except Exception:
                 pass
 
+
 _ensure_utf8_output()
 
 
@@ -501,9 +502,7 @@ def setup_command(
 
         from konnekt.stages.domains_resolve import resolve_synthetic_domains
 
-        resolved = _asyncio.run(
-            resolve_synthetic_domains(settings, limit=100, dry_run=True)
-        )
+        resolved = _asyncio.run(resolve_synthetic_domains(settings, limit=100, dry_run=True))
         console.print(
             f"[cyan]domain check:[/] {resolved.attempted} placeholders, "
             f"{resolved.resolved} provable"
@@ -529,9 +528,7 @@ def resolve_domains_command(
 
     from konnekt.stages.domains_resolve import resolve_synthetic_domains
 
-    report = _asyncio.run(
-        resolve_synthetic_domains(settings, limit=limit, dry_run=dry_run)
-    )
+    report = _asyncio.run(resolve_synthetic_domains(settings, limit=limit, dry_run=dry_run))
     table = Table(title="Domain resolution", show_header=True)
     table.add_column("company", style="cyan")
     table.add_column("placeholder")
@@ -596,8 +593,7 @@ def _ensure_searxng_ready(active_settings: Settings, *, dry_run: bool = False) -
             console.print(f"[green]SearXNG:[/] {detail} ({base_url})")
         return True
     console.print(
-        f"[yellow]search warning:[/] SearXNG unavailable ({detail}); "
-        "falling back to DDG/ddgs/Bing"
+        f"[yellow]search warning:[/] SearXNG unavailable ({detail}); falling back to DDG/ddgs/Bing"
     )
     return False
 
@@ -655,9 +651,7 @@ def prepare_existing_command(
     if not dry_run:
         res = _asyncio.run(resolve_synthetic_domains(settings, limit=max_companies * 3))
         if res.resolved:
-            console.print(
-                f"[cyan]domains:[/] {res.resolved}/{res.attempted} placeholders resolved"
-            )
+            console.print(f"[cyan]domains:[/] {res.resolved}/{res.attempted} placeholders resolved")
 
     result = _asyncio.run(
         run_full_e2e(
@@ -902,9 +896,7 @@ def run_all_command(
                 bangalore_only=bangalore, profile=op_profile, settings=settings
             )
             cons_jobs.extend(
-                load_research_roles(
-                    bangalore_only=bangalore, profile=op_profile, settings=settings
-                )
+                load_research_roles(bangalore_only=bangalore, profile=op_profile, settings=settings)
             )
         except ConsolidatedArchiveMissing as exc:
             console.print(f"[red]error:[/] {exc}")
@@ -940,9 +932,7 @@ def run_all_command(
 
         res = _asyncio.run(resolve_synthetic_domains(settings, limit=max_companies * 3))
         if res.resolved:
-            console.print(
-                f"[cyan]domains:[/] {res.resolved}/{res.attempted} placeholders resolved"
-            )
+            console.print(f"[cyan]domains:[/] {res.resolved}/{res.attempted} placeholders resolved")
 
     companies_path = companies or (settings.input_dir / "companies.csv")
     discovered = 0
@@ -1029,8 +1019,7 @@ def run_all_command(
             )
         elif kind == "person_clue":
             console.print(
-                f"  [magenta]person clue[/] {payload.get('name', '')} "
-                f"({payload.get('title', '')})"
+                f"  [magenta]person clue[/] {payload.get('name', '')} ({payload.get('title', '')})"
             )
         elif kind == "email_clue":
             console.print(
@@ -1108,14 +1097,26 @@ def domain_check_command(
     table.add_column("record", style="cyan")
     table.add_column("found")
     table.add_column("value", overflow="fold", max_width=58)
-    table.add_row("MX (receive)", "[green]yes[/]" if result["mx"] else "[red]no[/]",
-                  "; ".join(result["mx"][:2]) or "-")
-    table.add_row("SPF (send)", "[green]yes[/]" if result["spf"] else "[red]no[/]",
-                  "; ".join(result["spf"][:1]) or "-")
-    table.add_row("DMARC", "[green]yes[/]" if result["dmarc"] else "[red]no[/]",
-                  "; ".join(result["dmarc"][:1]) or "-")
-    table.add_row("DKIM (default)", "[green]yes[/]" if result["dkim_default"] else "[yellow]no[/]",
-                  "selector default._domainkey")
+    table.add_row(
+        "MX (receive)",
+        "[green]yes[/]" if result["mx"] else "[red]no[/]",
+        "; ".join(result["mx"][:2]) or "-",
+    )
+    table.add_row(
+        "SPF (send)",
+        "[green]yes[/]" if result["spf"] else "[red]no[/]",
+        "; ".join(result["spf"][:1]) or "-",
+    )
+    table.add_row(
+        "DMARC",
+        "[green]yes[/]" if result["dmarc"] else "[red]no[/]",
+        "; ".join(result["dmarc"][:1]) or "-",
+    )
+    table.add_row(
+        "DKIM (default)",
+        "[green]yes[/]" if result["dkim_default"] else "[yellow]no[/]",
+        "selector default._domainkey",
+    )
     table.add_row("A", "yes" if result["a"] else "no", ", ".join(result["a"][:2]) or "-")
     console.print(table)
 
@@ -1303,6 +1304,7 @@ def profile_ingest(
     profile = extract_profile(read_resume(resume))
     if track:
         from konnekt.stages.profile import apply_track_defaults
+
         profile = apply_track_defaults(profile, track)
     output_path = settings.data_dir / "profile.json"
     save_profile(profile, output_path)
@@ -1347,6 +1349,7 @@ def _persist_profile_row(track: str, resume: Path, profile: OperatorProfile) -> 
     finally:
         conn.close()
 
+
 @profile_app.command("list")
 def profile_list() -> None:
     """List all operator profiles."""
@@ -1367,8 +1370,7 @@ def profile_list() -> None:
         profiles = _profiles.list_profiles(conn)
         if not profiles:
             typer.echo(
-                "no profiles yet. Ingest one: "
-                "konnekt profile ingest <resume> --track <track>"
+                "no profiles yet. Ingest one: konnekt profile ingest <resume> --track <track>"
             )
             return
         for p in profiles:
@@ -1437,13 +1439,9 @@ def _load_profile_for_discover(track: str | None) -> OperatorProfile:
     if track is None:
         profile_path = settings.data_dir / "profile.json"
         if not profile_path.is_file():
-            console.print(
-                f"[red]error:[/] {profile_path} not found and no --profile given"
-            )
+            console.print(f"[red]error:[/] {profile_path} not found and no --profile given")
             raise typer.Exit(code=2)
-        return OperatorProfile.model_validate_json(
-            profile_path.read_text(encoding="utf-8")
-        )
+        return OperatorProfile.model_validate_json(profile_path.read_text(encoding="utf-8"))
 
     import sqlite3
 
@@ -1451,9 +1449,7 @@ def _load_profile_for_discover(track: str | None) -> OperatorProfile:
 
     db_path = settings.data_dir / "cache" / "konnekt.db"
     if not db_path.exists():
-        console.print(
-            f"[red]error:[/] database missing: {db_path} (run 'konnekt init-db')"
-        )
+        console.print(f"[red]error:[/] database missing: {db_path} (run 'konnekt init-db')")
         raise typer.Exit(code=2)
     conn = sqlite3.connect(db_path)
     conn.row_factory = sqlite3.Row
@@ -1498,74 +1494,92 @@ def _board_dispatch(
 
     async def _instahyre(profile, *, fetcher):
         from konnekt.sources.instahyre import fetch_instahyre_jobs
+
         return await fetch_instahyre_jobs(profile, fetcher=fetcher)
 
     async def _remotive(profile, *, fetcher):
         from konnekt.sources.remotive import fetch_remotive_jobs
+
         return await fetch_remotive_jobs(profile, fetcher=fetcher)
 
     async def _remoteok(profile, *, fetcher):
         from konnekt.sources.remoteok import fetch_remoteok_jobs
+
         return await fetch_remoteok_jobs(profile, fetcher=fetcher)
 
     async def _himalayas(profile, *, fetcher):
         from konnekt.sources.himalayas import fetch_himalayas_jobs
+
         return await fetch_himalayas_jobs(profile, fetcher=fetcher)
 
     async def _unstop(profile, *, fetcher):
         from konnekt.sources.unstop import fetch_unstop_jobs
+
         return await fetch_unstop_jobs(profile, fetcher=fetcher)
 
     async def _weworkremotely(profile, *, fetcher):
         from konnekt.sources.weworkremotely import fetch_wwr_jobs
+
         return await fetch_wwr_jobs(profile, fetcher=fetcher)
 
     async def _hirist(profile, *, fetcher):
         from konnekt.sources.hirist import fetch_hirist_jobs
+
         return await fetch_hirist_jobs(profile, fetcher=fetcher)
 
     async def _cutshort(profile, *, fetcher):
         from konnekt.sources.cutshort import fetch_cutshort_jobs
+
         return await fetch_cutshort_jobs(profile, fetcher=fetcher)
 
     async def _foundit(profile, *, fetcher):
         from konnekt.sources.foundit import fetch_foundit_jobs
+
         return await fetch_foundit_jobs(profile, fetcher=fetcher)
 
     async def _hn(profile, *, fetcher):
         from konnekt.sources.hn import fetch_hn_jobs
+
         return await fetch_hn_jobs(profile, fetcher=fetcher)
 
     async def _yc(profile, *, fetcher):
         from konnekt.sources.yc import fetch_yc_jobs
+
         return await fetch_yc_jobs(profile, fetcher=fetcher)
 
     async def _wtj(profile, *, fetcher):
         from konnekt.sources.wtj import fetch_wtj_jobs
+
         return await fetch_wtj_jobs(profile, fetcher=fetcher)
 
     async def _naukri(profile, *, fetcher):
         from konnekt.sources.naukri import fetch_naukri_jobs
+
         return await fetch_naukri_jobs(profile, fetcher=fetcher)
 
     async def _startup_jobs(profile, *, fetcher):
         from konnekt.sources.startup_jobs import fetch_startup_jobs
+
         return await fetch_startup_jobs(profile, fetcher=fetcher)
 
     async def _serp_jobs(profile, *, fetcher):
         from konnekt.sources.search_jobs import fetch_serp_jobs
+
         return await fetch_serp_jobs(profile, fetcher=fetcher)
 
     async def _linkedin(profile, *, fetcher):
         from konnekt.sources.linkedin import fetch_linkedin_jobs
+
         return await fetch_linkedin_jobs(profile, fetcher=fetcher)
 
     async def _indeed(profile, *, fetcher):
         from konnekt.sources.indeed import fetch_indeed_jobs
+
         return await fetch_indeed_jobs(profile, fetcher=fetcher)
 
     async def _glassdoor(profile, *, fetcher):
         from konnekt.sources.glassdoor import fetch_glassdoor_jobs
+
         return await fetch_glassdoor_jobs(profile, fetcher=fetcher)
 
     return {
@@ -1774,9 +1788,7 @@ def discover(
         board_entry_level = "strict"
 
     if companies is None and not skip_companies:
-        console.print(
-            "[red]error:[/] --companies is required unless --skip-companies is set"
-        )
+        console.print("[red]error:[/] --companies is required unless --skip-companies is set")
         raise typer.Exit(code=2)
 
     company_rows: list = []
@@ -1810,12 +1822,12 @@ def discover(
 
     if company_rows:
         _require_operator_inputs()
-        if companies is not None and companies.resolve() != (
-            settings.input_dir / "companies.csv"
-        ).resolve():
+        if (
+            companies is not None
+            and companies.resolve() != (settings.input_dir / "companies.csv").resolve()
+        ):
             console.print(
-                "[red]Discovery refused:[/] live company runs require "
-                "data/input/companies.csv."
+                "[red]Discovery refused:[/] live company runs require data/input/companies.csv."
             )
             raise typer.Exit(code=2)
 
@@ -1828,13 +1840,9 @@ def discover(
         collected = []
         if company_rows and not skip_companies:
             for company in company_rows:
-                collected.extend(
-                    await discover_company_jobs(company, op_profile, fetcher=fetcher)
-                )
+                collected.extend(await discover_company_jobs(company, op_profile, fetcher=fetcher))
             if include_hn:
-                collected.extend(
-                    await discover_hn_signals(company_rows, op_profile)
-                )
+                collected.extend(await discover_hn_signals(company_rows, op_profile))
 
         board_fetchers = _board_dispatch(
             board_india=board_india,
@@ -1863,14 +1871,13 @@ def discover(
                             board_jobs, bangalore_only=bangalore, entry_only=False
                         )
                     collected.extend(board_jobs)
-                    console.print(
-                        f"  {board_name}: {len(board_jobs)} jobs (LLM will filter)"
-                    )
+                    console.print(f"  {board_name}: {len(board_jobs)} jobs (LLM will filter)")
                 else:
                     # Non-smart: regex filter (existing behavior)
                     from konnekt.sources.wellfound import (
                         filter_jobs_for_operator as _filter_ops,
                     )
+
                     board_jobs = _filter_ops(
                         board_jobs,
                         entry_level_mode=board_entry_level,
@@ -1879,14 +1886,11 @@ def discover(
                     if bangalore or jan_start:
                         from konnekt.sources.consolidated import filter_bangalore_january
 
-                        board_jobs = filter_bangalore_january(
-                            board_jobs, bangalore_only=bangalore
-                        )
+                        board_jobs = filter_bangalore_january(board_jobs, bangalore_only=bangalore)
                     collected.extend(board_jobs)
                     if raw_count != len(board_jobs):
                         console.print(
-                            f"  {board_name}: {len(board_jobs)} jobs "
-                            f"(filtered from {raw_count})"
+                            f"  {board_name}: {len(board_jobs)} jobs (filtered from {raw_count})"
                         )
                     else:
                         console.print(f"  {board_name}: {len(board_jobs)} jobs")
@@ -1911,10 +1915,7 @@ def discover(
         _run_job_intel(jobs, profile or "default", settings, smart=smart)
 
 
-
-def _run_job_intel(
-    jobs: list, profile_id: str, settings, *, smart: bool = False
-) -> None:
+def _run_job_intel(jobs: list, profile_id: str, settings, *, smart: bool = False) -> None:
     """Persist + enrich + reputation-score the given jobs; print a ranked table.
 
     Order matters:
@@ -1947,6 +1948,7 @@ def _run_job_intel(
             import asyncio as _asyncio
 
             from konnekt.stages.job_intel_llm import enrich_jobs_with_llm
+
             llm_stats = _asyncio.run(
                 enrich_jobs_with_llm(
                     settings,
@@ -1956,8 +1958,7 @@ def _run_job_intel(
                 )
             )
             console.print(
-                f"  LLM classified {llm_stats['classified']} jobs "
-                f"({llm_stats['errors']} errors)"
+                f"  LLM classified {llm_stats['classified']} jobs ({llm_stats['errors']} errors)"
             )
         except Exception as exc:  # noqa: BLE001
             console.print(f"[yellow]LLM classification failed:[/] {exc}")
@@ -2027,8 +2028,7 @@ def _run_job_intel(
             salary_str = f"{row['salary_currency'] or ''}{row['salary_min']:,}"
         else:
             salary_str = (
-                f"{row['salary_currency'] or ''}"
-                f"{row['salary_min']:,}-{row['salary_max']:,}"
+                f"{row['salary_currency'] or ''}{row['salary_min']:,}-{row['salary_max']:,}"
             )
 
         try:
@@ -2074,15 +2074,28 @@ def _run_job_intel(
             except (IndexError, KeyError):
                 match_str = "-"
             table.add_row(
-                row["title"], row["company_name"], level or "?",
-                india_mark, match_str, salary_str, str(len(tech)),
-                rep_str, "yes" if ok else "no", reason,
+                row["title"],
+                row["company_name"],
+                level or "?",
+                india_mark,
+                match_str,
+                salary_str,
+                str(len(tech)),
+                rep_str,
+                "yes" if ok else "no",
+                reason,
             )
         else:
             table.add_row(
-                row["title"], row["company_name"], level or "?",
-                india_mark, salary_str, str(len(tech)),
-                rep_str, "yes" if ok else "no", reason,
+                row["title"],
+                row["company_name"],
+                level or "?",
+                india_mark,
+                salary_str,
+                str(len(tech)),
+                rep_str,
+                "yes" if ok else "no",
+                reason,
             )
 
     console.print(table)
@@ -2099,9 +2112,7 @@ def job_intel_command(
         str | None,
         typer.Option("--domain", help="Company domain to enrich"),
     ] = None,
-    all_jobs: bool = typer.Option(
-        False, "--all", help="Enrich every un-enriched job in the DB"
-    ),
+    all_jobs: bool = typer.Option(False, "--all", help="Enrich every un-enriched job in the DB"),
     limit: Annotated[int | None, typer.Option("--limit", min=1)] = None,
 ) -> None:
     """Enrich existing DB jobs with salary/tech; score company reputation."""
@@ -2118,14 +2129,11 @@ def job_intel_command(
         if domain:
             d = domain.strip().lower()
             rows = conn.execute(
-                "SELECT j.id FROM job j JOIN company c ON c.id=j.company_id "
-                "WHERE c.domain=?",
+                "SELECT j.id FROM job j JOIN company c ON c.id=j.company_id WHERE c.domain=?",
                 (d,),
             ).fetchall()
         else:
-            rows = conn.execute(
-                "SELECT id FROM job WHERE enriched_at IS NULL"
-            ).fetchall()
+            rows = conn.execute("SELECT id FROM job WHERE enriched_at IS NULL").fetchall()
             if limit:
                 rows = rows[:limit]
     finally:
@@ -2162,13 +2170,9 @@ def job_intel_command(
 
     for d in sorted(domains):
         rep = compute_company_reputation(d, settings)
-        console.print(
-            f"  {d}: reputation={rep.score:.2f} signals={rep.signals}"
-        )
+        console.print(f"  {d}: reputation={rep.score:.2f} signals={rep.signals}")
 
-    console.print(
-        f"[green]enriched {enriched} jobs across {len(domains)} domains[/]"
-    )
+    console.print(f"[green]enriched {enriched} jobs across {len(domains)} domains[/]")
 
 
 @app.command("people-e2e")
@@ -2177,9 +2181,7 @@ def people_e2e_command(
         str,
         typer.Option("--profile", help="Profile track to filter jobs by."),
     ] = "ai_ml",
-    max_companies: Annotated[
-        int | None, typer.Option("--max-companies", min=1)
-    ] = 5,
+    max_companies: Annotated[int | None, typer.Option("--max-companies", min=1)] = 5,
     use_llm: bool = typer.Option(
         True,
         "--use-llm/--no-llm",
@@ -2252,9 +2254,7 @@ def research_command(
     max_hits: Annotated[int, typer.Option("--max-hits", min=1)] = 60,
     max_fetches: Annotated[int, typer.Option("--max-fetches", min=1)] = 16,
     max_llm_tokens: Annotated[int, typer.Option("--max-llm-tokens", min=1)] = 20_000,
-    wall_clock_seconds: Annotated[
-        int, typer.Option("--wall-clock-seconds", min=1)
-    ] = 300,
+    wall_clock_seconds: Annotated[int, typer.Option("--wall-clock-seconds", min=1)] = 300,
     dry_run: bool = typer.Option(
         False, "--dry-run", help="Research and record no people/email rows."
     ),
@@ -2350,20 +2350,14 @@ def email_e2e_command(
         str,
         typer.Option("--profile", help="Profile track to filter persons by."),
     ] = "ai_ml",
-    max_companies: Annotated[
-        int | None, typer.Option("--max-companies", min=1)
-    ] = 3,
-    max_people_per_company: Annotated[
-        int, typer.Option("--max-people-per-company", min=1)
-    ] = 10,
+    max_companies: Annotated[int | None, typer.Option("--max-companies", min=1)] = 3,
+    max_people_per_company: Annotated[int, typer.Option("--max-people-per-company", min=1)] = 10,
     smtp: bool = typer.Option(
         True,
         "--smtp/--no-smtp",
         help="Enable SMTP verification. --no-smtp produces pattern-only candidates.",
     ),
-    dry_run: bool = typer.Option(
-        False, "--dry-run", help="Do everything except persist to DB."
-    ),
+    dry_run: bool = typer.Option(False, "--dry-run", help="Do everything except persist to DB."),
 ) -> None:
     """Run email discovery for persons with real domains. Writes to email_candidate."""
     import asyncio as _asyncio
@@ -2393,8 +2387,11 @@ def email_e2e_command(
 
     for pe in result.people:
         table.add_row(
-            pe.company, pe.name, pe.best_email or "-",
-            str(pe.candidates_generated), str(pe.candidates_verified_send),
+            pe.company,
+            pe.name,
+            pe.best_email or "-",
+            str(pe.candidates_generated),
+            str(pe.candidates_verified_send),
             str(pe.candidates_sendable),
             f"{pe.best_confidence:.2f}" if pe.best_email else "-",
             pe.note or "",
@@ -2414,9 +2411,7 @@ def draft_e2e_command(
     profile: Annotated[
         str, typer.Option("--profile", help="Profile track to filter persons by.")
     ] = "ai_ml",
-    max_people: Annotated[
-        int, typer.Option("--max-people", min=1)
-    ] = 10,
+    max_people: Annotated[int, typer.Option("--max-people", min=1)] = 10,
     dry_run: bool = typer.Option(
         False,
         "--dry-run",
@@ -2455,7 +2450,9 @@ def draft_e2e_command(
 
     for pe in result.people:
         table.add_row(
-            pe.company, pe.name, pe.email or "-",
+            pe.company,
+            pe.name,
+            pe.email or "-",
             pe.subject or "-",
             str(pe.body_chars),
             str(pe.evidence_used),
@@ -2472,22 +2469,14 @@ def draft_e2e_command(
 
 @app.command("e2e")
 def e2e_command(
-    profile: Annotated[
-        str, typer.Option("--profile", help="Profile track.")
-    ] = "ai_ml",
+    profile: Annotated[str, typer.Option("--profile", help="Profile track.")] = "ai_ml",
     board: Annotated[
         str | None,
         typer.Option("--board", help="Optional board for discovery (wellfound)."),
     ] = None,
-    max_companies: Annotated[
-        int, typer.Option("--max-companies", min=1)
-    ] = 3,
-    max_people: Annotated[
-        int, typer.Option("--max-people", min=1)
-    ] = 5,
-    max_drafts: Annotated[
-        int, typer.Option("--max-drafts", min=1)
-    ] = 5,
+    max_companies: Annotated[int, typer.Option("--max-companies", min=1)] = 3,
+    max_people: Annotated[int, typer.Option("--max-people", min=1)] = 5,
+    max_drafts: Annotated[int, typer.Option("--max-drafts", min=1)] = 5,
     dry_run: bool = typer.Option(
         False, "--dry-run", help="Run offline (no network/LLM), skip persistence."
     ),
@@ -2637,8 +2626,7 @@ def e2e_shortlist_command(
         total_matching = conn.execute(
             f"SELECT COUNT(*) FROM job j WHERE j.profile_id=? "
             f"AND j.seniority IN ({placeholders}) "
-            f"AND j.resume_match_score >= ?"
-            + (" AND j.india_eligible=1 " if india_only else ""),
+            f"AND j.resume_match_score >= ?" + (" AND j.india_eligible=1 " if india_only else ""),
             [profile] + level_list + [min_match],
         ).fetchone()[0]
     finally:
@@ -2670,9 +2658,7 @@ def e2e_shortlist_command(
             dry_run=False,
         )
     )
-    console.print(
-        f"  {p_res.total_found} found, {p_res.total_persisted} new"
-    )
+    console.print(f"  {p_res.total_found} found, {p_res.total_persisted} new")
 
     # Stage B: email
     console.print("\n[cyan]Stage B: email discovery[/]")
@@ -2686,9 +2672,7 @@ def e2e_shortlist_command(
             dry_run=False,
         )
     )
-    console.print(
-        f"  {e_res.total_candidates} candidates, {e_res.total_sendable} sendable"
-    )
+    console.print(f"  {e_res.total_candidates} candidates, {e_res.total_sendable} sendable")
 
     # Stage C: drafts
     console.print("\n[cyan]Stage C: draft generation[/]")
@@ -2701,13 +2685,12 @@ def e2e_shortlist_command(
             include_unverified=not require_verified,
         )
     )
-    console.print(
-        f"  {d_res.total_drafted} drafted, {d_res.total_persisted} persisted"
-    )
+    console.print(f"  {d_res.total_drafted} drafted, {d_res.total_persisted} persisted")
 
     # Stage D: review
     console.print("\n[cyan]Stage D: review CSV[/]")
     from konnekt.stages.e2e import _make_review_csv
+
     path, n = _make_review_csv(settings, profile)
     console.print(f"  {n} rows -> {path}")
 
@@ -4184,6 +4167,155 @@ def site_intel_command(
     console.print(table)
 
 
+@app.command("postprocess")
+def postprocess_command(
+    use_llm: bool = typer.Option(
+        True,
+        "--llm/--no-llm",
+        help="Run offline Qwythos-9B analysis after ledger hygiene & pattern backfill.",
+    ),
+    since: Annotated[
+        str | None,
+        typer.Option("--since", help="ISO date YYYY-MM-DD for run telemetry (default: today UTC)."),
+    ] = None,
+    timeout: float = typer.Option(
+        360.0,
+        "--timeout",
+        min=30.0,
+        help="Timeout in seconds for local Qwythos-9B postprocess analysis.",
+    ),
+    out: Annotated[
+        Path | None,
+        typer.Option("--out", help="Output markdown report path."),
+    ] = None,
+    deep: bool = typer.Option(
+        False,
+        "--deep/--no-deep",
+        help="Run Qwythos-9B over cached raw pages in chunks with real-time progress.",
+    ),
+    deep_limit: int = typer.Option(
+        0,
+        "--deep-limit",
+        min=0,
+        help="Max cached pages for --deep (0 = all eligible pages).",
+    ),
+    chunk_size: int = typer.Option(
+        8,
+        "--chunk-size",
+        min=1,
+        max=24,
+        help="Pages per Qwythos-9B chunk in --deep mode (default: 8).",
+    ),
+    skip_summary: bool = typer.Option(
+        False,
+        "--skip-summary/--with-summary",
+        help="Skip final Qwythos summary call (useful with --deep to avoid waiting extra min).",
+    ),
+) -> None:
+    """Clean ledgers, backfill domain patterns, and run offline Qwythos-9B analysis."""
+    model_name = settings.llm_postprocess_model or settings.llm_local_model
+    console.print(
+        f"[cyan][STARTUP][/] konnekt postprocess initialized "
+        f"(use_llm={use_llm}, deep={deep}, deep_limit={deep_limit}, chunk_size={chunk_size}, "
+        f"skip_summary={skip_summary}, model={model_name})"
+    )
+    from konnekt.stages.postprocess import run_postprocess
+
+    res = asyncio.run(
+        run_postprocess(
+            settings,
+            use_llm=use_llm,
+            since_day=since,
+            report_path=out,
+            timeout_seconds=timeout,
+            deep=deep,
+            deep_limit=deep_limit,
+            chunk_size=chunk_size,
+            skip_summary=skip_summary,
+        )
+    )
+    h = res.hygiene_stats
+    p = res.pattern_stats
+    console.print(
+        f"[bold green]Postprocess complete[/] "
+        f"(removed_domains={h['removed_domains']}, cleaned_hints={h['cleaned_hints_rows']}, "
+        f"cleared_empty_about={h['cleared_empty_people_paths']}, "
+        f"pattern_samples={p['samples_recorded']}, synced_ledger={p['ledger_synced']}, "
+        f"total_patterns={p['total_domain_patterns']})"
+    )
+    console.print(
+        f"Model: [cyan]{res.llm_model or 'deterministic-fallback'}[/] "
+        f"| Report: [cyan]{res.report_path}[/]"
+    )
+    if res.llm_error:
+        console.print(f"[yellow]LLM fallback reason:[/] {res.llm_error}")
+
+
+@app.command("kaggle-export")
+def kaggle_export_command(
+    out_dir: Annotated[
+        Path | None,
+        typer.Option("--out-dir", help="Directory for Kaggle Qwythos bundle output."),
+    ] = None,
+    limit: int = typer.Option(
+        0, "--limit", min=0, help="Max unseen pages to export (0 = all unseen)."
+    ),
+) -> None:
+    """Export unseen 200-OK pages as a self-contained Kaggle Qwythos corpus zip."""
+    from konnekt.stages.postprocess import export_kaggle_corpus
+
+    stats = export_kaggle_corpus(settings, bundle_dir=out_dir, limit=limit)
+    console.print(
+        f"[bold green]Kaggle Qwythos bundle ready:[/] pages={stats['pages']} "
+        f"chars={stats['total_chars']} (skipped_seen={stats['skipped_seen']})"
+    )
+    console.print(f"JSONL: [cyan]{stats['jsonl_path']}[/]")
+    console.print(f"Zip:   [cyan]{stats['zip_path']}[/]")
+
+
+@app.command("kaggle-import")
+def kaggle_import_command(
+    path: Annotated[
+        Path | None,
+        typer.Option(
+            "--path",
+            help="Path to downloaded qwythos_intel_output.zip, dir, or JSONL "
+            "(default: auto-detect in Downloads/input/output).",
+        ),
+    ] = None,
+    kernel: Annotated[
+        str | None,
+        typer.Option(
+            "--kernel",
+            help="Optional Kaggle notebook slug (user/slug) to auto-download via `kaggle` CLI.",
+        ),
+    ] = None,
+) -> None:
+    """Import Kaggle Qwythos intel output into konnekt.db, ledgers, patterns & KB report."""
+    import subprocess
+
+    from konnekt.stages.postprocess import import_kaggle_findings
+
+    resolved_path = path
+    if kernel:
+        dl_dir = settings.output_dir / "kaggle_downloaded"
+        dl_dir.mkdir(parents=True, exist_ok=True)
+        console.print(f"[cyan]Downloading Kaggle kernel output for {kernel}...[/]")
+        subprocess.run(
+            ["kaggle", "kernels", "output", kernel, "-p", str(dl_dir)],
+            check=True,
+        )
+        resolved_path = dl_dir
+
+    stats = import_kaggle_findings(settings, input_path=resolved_path)
+    console.print(
+        f"[bold green]Kaggle Qwythos intel imported:[/] source={stats['source']} | "
+        f"findings={stats['records_imported']} | seen_urls=+{stats['seen_urls_added']} | "
+        f"people=+{stats['people_promoted']} | emails=+{stats['emails_promoted']} | "
+        f"patterns={stats['total_domain_patterns']} | kb_entries={stats['knowledge_base_entries']}"
+    )
+
+
 @app.command("import-outreach-ready")
 def import_outreach_ready_command(
     profile: Annotated[str, typer.Option("--profile", help="Target profile_id.")] = "ai_ml",
@@ -4380,7 +4512,7 @@ def single_check_command(
         True, "--smtp/--no-smtp", help="Run non-sending MX/SMTP RCPT verification."
     ),
     use_llm: bool = typer.Option(
-        False, "--use-llm/--no-llm", help="Optional local LLM assist during walk/drafting."
+        True, "--use-llm/--no-llm", help="Local LLM assist during walk/drafting (default: on)."
     ),
     dry_run: bool = typer.Option(
         False, "--dry-run", help="Preview checks without monitored/SMTP network calls."
@@ -4435,7 +4567,7 @@ def test_run_command(
         True, "--smtp/--no-smtp", help="Run non-sending MX/SMTP email verification."
     ),
     use_llm: bool = typer.Option(
-        False, "--use-llm/--no-llm", help="Optional local LLM assist during walk/drafting."
+        True, "--use-llm/--no-llm", help="Local LLM assist during walk/drafting (default: on)."
     ),
     refresh_proxies: bool = typer.Option(
         True,
@@ -4508,10 +4640,10 @@ def watch_command(
         True, "--live/--quiet", help="Stream perpetual telemetry in terminal."
     ),
     smtp: bool = typer.Option(
-        True, "--smtp/--no-smtp", help="Run non-sending MX/SMTP verification."
+        False, "--smtp/--no-smtp", help="Run non-sending MX/SMTP verification (default: off)."
     ),
     use_llm: bool = typer.Option(
-        False, "--use-llm/--no-llm", help="Optional local LLM assist."
+        True, "--use-llm/--no-llm", help="Local LLM assist in watch enrichment (default: on)."
     ),
     discovery_interval: float = typer.Option(
         1800.0, "--discovery-interval", min=30.0, help="Seconds between full board waves."
@@ -4521,6 +4653,18 @@ def watch_command(
     ),
     max_cycles: int = typer.Option(
         0, "--max-cycles", min=0, help="0 = run in perpetuity until Ctrl+C."
+    ),
+    max_log_lines: int = typer.Option(
+        5000,
+        "--max-log-lines",
+        min=0,
+        help="Stop cleanly after N log lines (0 = unlimited) and run postprocess.",
+    ),
+    max_consecutive_failures: int = typer.Option(
+        50,
+        "--max-consecutive-failures",
+        min=0,
+        help="Stop after >N consecutive denials/empty runs (0 = unlimited) and run postprocess.",
     ),
     refresh_proxies: bool = typer.Option(
         True, "--refresh-proxies/--no-refresh-proxies", help="Auto-refresh rotating proxies."
@@ -4567,7 +4711,7 @@ def watch_command(
 
     async def _run():
         try:
-            return await run_perpetual_loop(
+            res_stats = await run_perpetual_loop(
                 settings,
                 profile_id=profile,
                 boards=board_list,
@@ -4576,6 +4720,8 @@ def watch_command(
                 discovery_interval_s=discovery_interval,
                 item_pause_s=item_pause,
                 max_cycles=max_cycles,
+                max_log_lines=max_log_lines,
+                max_consecutive_failures=max_consecutive_failures,
                 use_llm=use_llm,
                 smtp_verify=smtp,
                 refresh_proxies=refresh_proxies,
@@ -4585,6 +4731,10 @@ def watch_command(
         finally:
             await browser_mod.close_session()
             await asyncio.sleep(0.05)
+        from konnekt.stages.postprocess import run_postprocess
+
+        await run_postprocess(settings, use_llm=True, deep=True, chunk_size=8)
+        return res_stats
 
     try:
         stats = asyncio.run(_run())
@@ -4595,6 +4745,209 @@ def watch_command(
         )
     except KeyboardInterrupt:
         console.print("[yellow]Perpetual enrichment stopped cleanly by operator (Ctrl+C).[/]")
+
+
+@app.command("deep-walk")
+def deep_walk_command(
+    profile: str = typer.Option("ai_ml", "--profile", help="Target profile_id."),
+    headed: bool = typer.Option(
+        True, "--headed/--headless", help="Run Tier-3 browser headed (default: on)."
+    ),
+    live: bool = typer.Option(
+        True, "--live/--quiet", help="Stream deep-walk telemetry in terminal."
+    ),
+    smtp: bool = typer.Option(
+        False, "--smtp/--no-smtp", help="Run non-sending MX/SMTP verification (default: off)."
+    ),
+    use_llm: bool = typer.Option(
+        True, "--use-llm/--no-llm", help="Enable LLM agentic walk (default: on)."
+    ),
+    refresh_proxies: bool = typer.Option(
+        True, "--refresh-proxies/--no-refresh-proxies", help="Auto-refresh rotating proxies."
+    ),
+    fresh: bool = typer.Option(
+        False, "--fresh/--resume", help="Start fresh instead of resuming checkpointed domains."
+    ),
+    max_companies: int = typer.Option(
+        0, "--max-companies", min=0, help="Max websites to walk (0 = all valid companies)."
+    ),
+    item_pause: float = typer.Option(
+        2.0, "--item-pause", min=0.0, help="Seconds between company websites."
+    ),
+    run_postprocess_after: bool = typer.Option(
+        True,
+        "--postprocess/--no-postprocess",
+        help="Run chunked Qwythos --deep over all cached pages once the walk finishes.",
+    ),
+    chunk_size: int = typer.Option(
+        8, "--chunk-size", min=1, max=24, help="Pages per Qwythos-9B chunk afterwards."
+    ),
+    browser_profile: Annotated[
+        Path | None,
+        typer.Option(
+            "--browser-profile",
+            help="Persistent Chrome/Chromium profile directory for browser session reuse.",
+        ),
+    ] = None,
+) -> None:
+    """Re-walk all company websites with 2x limits + ledger heuristics, then Qwythos chunk-scan."""
+    from konnekt.stages.perpetual import run_deep_walk_all
+    from konnekt.web.tiers import browser as browser_mod
+
+    _configure_runtime(live=live, headed=headed, browser=True if headed else None)
+    global settings
+    updates: dict[str, object] = {"rolling_budget": True, "smtp_send_enabled": False}
+    if browser_profile is not None:
+        updates["browser_profile_dir"] = browser_profile
+    settings = settings.model_copy(update=updates)
+    _ensure_searxng_ready(settings)
+    fetcher = Fetcher(settings)
+
+    async def _run():
+        res_stats = None
+        try:
+            res_stats = await run_deep_walk_all(
+                settings,
+                profile_id=profile,
+                use_llm=use_llm,
+                smtp_verify=smtp,
+                refresh_proxies=refresh_proxies,
+                fresh=fresh,
+                max_companies=max_companies,
+                item_pause_s=item_pause,
+                fetcher=fetcher,
+            )
+        except Exception as exc:  # noqa: BLE001
+            console.print(
+                f"[yellow]Deep walk ended with error ({type(exc).__name__}: {exc}); "
+                "proceeding to automated Qwythos deep scan.[/]"
+            )
+        finally:
+            await browser_mod.close_session()
+            await asyncio.sleep(0.05)
+        if run_postprocess_after:
+            from konnekt.stages.postprocess import run_postprocess
+
+            console.print(
+                f"[cyan][AUTO-TRIGGER][/] Starting chunked Qwythos-9B deep scan "
+                f"(chunk_size={chunk_size}) over all pending unseen pages..."
+            )
+            await run_postprocess(
+                settings,
+                use_llm=True,
+                deep=True,
+                chunk_size=chunk_size,
+            )
+        return res_stats
+
+    try:
+        stats = asyncio.run(_run())
+        if stats is not None:
+            console.print(
+                f"[bold green]Deep walk finished:[/] companies={stats.companies_enriched} "
+                f"people={stats.people_found} emails={stats.emails_verified} errors={stats.errors}"
+            )
+    except KeyboardInterrupt:
+        console.print("[yellow]Deep walk paused cleanly by operator (Ctrl+C).[/]")
+
+
+@app.command("hr-walk")
+def hr_walk_command(
+    profile: str = typer.Option("ai_ml", "--profile", help="Target profile_id."),
+    headed: bool = typer.Option(
+        True, "--headed/--headless", help="Run Tier-3 browser headed (default: on)."
+    ),
+    live: bool = typer.Option(
+        True, "--live/--quiet", help="Stream hr-walk telemetry in terminal."
+    ),
+    smtp: bool = typer.Option(
+        False, "--smtp/--no-smtp", help="Run non-sending MX/SMTP verification (default: off)."
+    ),
+    use_llm: bool = typer.Option(
+        True, "--use-llm/--no-llm", help="Enable LLM agentic walk (default: on)."
+    ),
+    refresh_proxies: bool = typer.Option(
+        True, "--refresh-proxies/--no-refresh-proxies", help="Auto-refresh rotating proxies."
+    ),
+    fresh: bool = typer.Option(
+        False, "--fresh/--resume", help="Start fresh instead of resuming checkpointed domains."
+    ),
+    max_companies: int = typer.Option(
+        0, "--max-companies", min=0, help="Max missing-HR companies to walk (0 = all)."
+    ),
+    item_pause: float = typer.Option(
+        1.0, "--item-pause", min=0.0, help="Seconds between companies."
+    ),
+    run_postprocess_after: bool = typer.Option(
+        True,
+        "--postprocess/--no-postprocess",
+        help="Run chunked Qwythos --deep over unseen cached pages after HR walk finishes.",
+    ),
+    chunk_size: int = typer.Option(
+        8, "--chunk-size", min=1, max=24, help="Pages per Qwythos-9B chunk afterwards."
+    ),
+    browser_profile: Annotated[
+        Path | None,
+        typer.Option(
+            "--browser-profile",
+            help="Persistent Chrome/Chromium profile directory for browser session reuse.",
+        ),
+    ] = None,
+) -> None:
+    """Walk companies missing HR emails using existing company trees, then run Qwythos."""
+    from konnekt.stages.perpetual import run_hr_walk_all
+    from konnekt.web.tiers import browser as browser_mod
+
+    _configure_runtime(live=live, headed=headed, browser=True if headed else None)
+    global settings
+    updates: dict[str, object] = {"rolling_budget": True, "smtp_send_enabled": False}
+    if browser_profile is not None:
+        updates["browser_profile_dir"] = browser_profile
+    settings = settings.model_copy(update=updates)
+    _ensure_searxng_ready(settings)
+    fetcher = Fetcher(settings)
+
+    async def _run():
+        res_stats = None
+        try:
+            res_stats = await run_hr_walk_all(
+                settings,
+                profile_id=profile,
+                use_llm=use_llm,
+                smtp_verify=smtp,
+                refresh_proxies=refresh_proxies,
+                fresh=fresh,
+                max_companies=max_companies,
+                item_pause_s=item_pause,
+                fetcher=fetcher,
+            )
+        finally:
+            await browser_mod.close_session()
+            await asyncio.sleep(0.05)
+        if run_postprocess_after:
+            from konnekt.stages.postprocess import run_postprocess
+
+            console.print(
+                f"[cyan][AUTO-TRIGGER][/] Starting chunked Qwythos-9B deep scan "
+                f"(chunk_size={chunk_size}) over all pending unseen pages..."
+            )
+            await run_postprocess(
+                settings,
+                use_llm=True,
+                deep=True,
+                chunk_size=chunk_size,
+            )
+        return res_stats
+
+    try:
+        stats = asyncio.run(_run())
+        if stats is not None:
+            console.print(
+                f"[bold green]HR walk finished:[/] companies={stats.companies_enriched} "
+                f"people={stats.people_found} emails={stats.emails_verified} errors={stats.errors}"
+            )
+    except KeyboardInterrupt:
+        console.print("[yellow]HR walk paused cleanly by operator (Ctrl+C).[/]")
 
 
 @app.command("clear-pauses")
@@ -4612,9 +4965,7 @@ def clear_pauses_command(
     conn = connect(settings.db_path)
     try:
         where = (
-            "WHERE host=?"
-            if host
-            else "WHERE paused_until IS NOT NULL OR pause_reason IS NOT NULL"
+            "WHERE host=?" if host else "WHERE paused_until IS NOT NULL OR pause_reason IS NOT NULL"
         )
         params = (host,) if host else ()
         cur = conn.execute(
@@ -4675,9 +5026,7 @@ def browser_login_command(
         try:
             for idx, target in enumerate(targets):
                 page = (
-                    await context.new_page()
-                    if idx > 0 or not context.pages
-                    else context.pages[0]
+                    await context.new_page() if idx > 0 or not context.pages else context.pages[0]
                 )
                 console.print(f"[cyan]Opening tab:[/] {target}")
                 try:
@@ -4910,11 +5259,7 @@ def probe_sources_command(
     table.add_column("Time", justify="right")
     table.add_column("Detail", overflow="fold")
     for src, kind, st, cnt, dt, detail in results:
-        color = (
-            "green"
-            if st in {"PASS", "READY"}
-            else ("yellow" if st == "EMPTY" else "red")
-        )
+        color = "green" if st in {"PASS", "READY"} else ("yellow" if st == "EMPTY" else "red")
         table.add_row(src, kind, f"[{color}]{st}[/{color}]", str(cnt), f"{dt:.1f}s", detail)
     console.print(table)
 
@@ -4928,7 +5273,9 @@ if __name__ == "__main__":
 # ============================================================================
 try:
     from konnekt.cli_osint import register_osint_commands as _register_osint
+
     _register_osint(app)
 except Exception as _e:  # pragma: no cover
     import logging as _logging
+
     _logging.getLogger(__name__).debug("osint CLI registration skipped: %s", _e)

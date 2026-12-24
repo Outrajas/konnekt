@@ -110,6 +110,34 @@ _DEFAULT_RESUME_HIGHLIGHTS = (
 )
 
 
+def _is_applied_ai_role(job: dict, profile: dict) -> bool:
+    haystack = " ".join(
+        str(x or "")
+        for x in (
+            job.get("title"),
+            job.get("description"),
+            job.get("tech_stack_json"),
+            profile.get("track"),
+        )
+    ).lower()
+    return any(
+        tok in haystack
+        for tok in (
+            "applied ai",
+            "llm",
+            "genai",
+            "gen ai",
+            "generative ai",
+            "ai engineer",
+            "agentic",
+            "rag",
+            "ai/ml",
+            "ml engineer",
+            "machine learning",
+        )
+    )
+
+
 def _build_user_prompt(
     person: dict,
     job: dict,
@@ -122,6 +150,13 @@ def _build_user_prompt(
     titles = ", ".join(profile.get("target_titles", [])[:5]) or "(unspecified)"
     locality = ", ".join(profile.get("localities", [])[:3]) or "(unspecified)"
     resume_notes = (profile.get("notes") or "").strip() or _DEFAULT_RESUME_HIGHLIGHTS
+    pipeline_line = (
+        "\n- Applied AI Pipeline Proof: This outreach lead was autonomously discovered and "
+        "verified by Konnekt, the end-to-end Python/SQLite/RAG/LLM-agentic pipeline I built. "
+        "Mention this as concrete proof of shipping an end-to-end AI-integrated pipeline."
+        if _is_applied_ai_role(job, profile)
+        else ""
+    )
 
     MAX_PERSON_CONTEXT_CHARS = 1500
     facts_block = ("\n".join(f"- {f}" for f in evidence_facts) or "(none)")[
@@ -158,7 +193,7 @@ MY BACKGROUND & VERIFIED RESUME HIGHLIGHTS
 - Target titles: {titles}
 - Skills: {skills}
 - Locality: {locality}
-- Experience & Projects: {resume_notes}
+- Experience & Projects: {resume_notes}{pipeline_line}
 
 PROVENANCED FACTS ABOUT THE RECIPIENT OR JOB
 {facts_block}
@@ -170,12 +205,17 @@ list the labels of the facts you referenced, exactly as they appear above.
 
 
 def _build_evidence_facts(
-    person: dict, job: dict, email_row
+    person: dict, job: dict, email_row, profile: dict | None = None
 ) -> list[str]:
     """Assemble the short fact list we hand to the LLM. Every item is
     something we can attribute back to a DB column, so the LLM has no
     reason to invent."""
     facts: list[str] = []
+    if _is_applied_ai_role(job, profile or {}):
+        facts.append(
+            "applied_ai_proof: Lead was autonomously discovered via Konnekt, an end-to-end "
+            "Python/SQLite/RAG/LLM-agentic pipeline engineered by the candidate."
+        )
     title = (person.get("title") or "").strip()
     if title:
         facts.append(f"recipient_title: {title}")
@@ -225,11 +265,19 @@ def _template_draft(person: dict, job: dict, company: str, profile: dict) -> Dra
     job_title = job.get("title") or "an open role"
     skills = ", ".join(profile.get("skills", [])[:3]) or "my background"
     subject = f"Question about the {job_title} role at {company}"
+    proof_para = (
+        "\n\nAs concrete proof of what I build in Applied AI: your contact and this role were "
+        "autonomously discovered and verified by Konnekt, the end-to-end Python, SQLite, RAG, "
+        "and LLM-agentic research pipeline I engineered."
+        if _is_applied_ai_role(job, profile)
+        else ""
+    )
     body = (
         f"Hi {first},\n\n"
         f"I came across the {job_title} opening at {company} and noticed your "
         f"work as {title}. The role lines up closely with my background in "
-        f"{skills}.\n\n"
+        f"{skills}."
+        f"{proof_para}\n\n"
         f"Would you be open to a short conversation about what a strong first "
         f"90 days would look like on the team?\n\n"
         f"I can share a 3-line summary of my relevant experience if that's "
@@ -282,7 +330,7 @@ async def generate_draft_for_person(
     if dry_run:
         return _with_signature(_template_draft(person, job, company, profile))
 
-    facts = _build_evidence_facts(person, job, email_row)
+    facts = _build_evidence_facts(person, job, email_row, profile=profile)
     user = _build_user_prompt(person, job, company, profile, facts)
     person_name = f"{person.get('first_name', '')} {person.get('last_name', '')}".strip()
     log.debug("draft prompt tokens~=%d person=%s", len(user) // 4, person_name or "unknown")
