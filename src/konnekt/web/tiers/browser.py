@@ -282,7 +282,7 @@ class BrowserSession:
                 ctype = (resp.headers or {}).get("content-type", "").lower()
                 if "json" not in ctype or resp.status != 200:
                     return
-                text = await resp.text()
+                text = await asyncio.wait_for(resp.text(), timeout=2.0)
                 if 200 < len(text) < 400_000 and any(
                     k in text
                     for k in ("jobDetails", "jobList", "jobfeed", "jobTitle", '"hits"', '"jobs"')
@@ -295,7 +295,9 @@ class BrowserSession:
         if callable(on_fn):
             on_fn("response", lambda r: xhr_tasks.append(asyncio.ensure_future(_capture_json(r))))
 
-        try:
+        hard_cap = float(getattr(self.settings, "browser_timeout_seconds", 30.0) or 30.0) + 25.0
+
+        async def _do_navigate() -> tuple[int, str, str]:
             response = await page.goto(
                 url,
                 wait_until=self.settings.browser_wait_until,
@@ -330,47 +332,63 @@ class BrowserSession:
             if self.settings.browser_settle_ms:
                 await page.wait_for_timeout(self.settings.browser_settle_ms)
             if xhr_tasks:
-                await asyncio.gather(*xhr_tasks, return_exceptions=True)
-            body = await page.content()
-            if captured_xhr and "</body>" in body.lower():
+                try:
+                    await asyncio.wait_for(
+                        asyncio.gather(*xhr_tasks, return_exceptions=True),
+                        timeout=3.0,
+                    )
+                except TimeoutError:
+                    for t in xhr_tasks:
+                        if not t.done():
+                            t.cancel()
+            body_html = await page.content()
+            if captured_xhr and "</body>" in body_html.lower():
                 xhr_tag = (
                     '<script id="__KONNEKT_XHR__" type="application/json">'
                     + json.dumps(captured_xhr).replace("</", "<\\/")
                     + "</script>"
                 )
-                body = body + xhr_tag
-            final_url = getattr(page, "url", url) or url
-            if looks_like_challenge(body) and self.settings.browser_headed:
+                body_html = body_html + xhr_tag
+            nav_final_url = getattr(page, "url", url) or url
+            if looks_like_challenge(body_html):
                 telemetry.emit(
                     "BLOCKED",
-                    f"Challenge detected at {url} — waiting up to "
-                    f"{self.settings.browser_manual_challenge_wait_s}s for manual solve",
+                    f"Challenge detected at {url} — manual CAPTCHA wait disabled; failing fast",
                 )
-                body = await self._wait_for_human(page, body)
-                if looks_like_challenge(body):
-                    raise FetchFailed("Challenge was not cleared inside the wait window")
-            elif looks_like_login_wall(body, final_url) and self.settings.browser_headed:
+                raise FetchFailed("Challenge detected at Tier 3 (manual wait disabled)")
+            if looks_like_login_wall(body_html, nav_final_url) and self.settings.browser_headed:
                 scraper_id = getattr(self.settings, "scraper_email", "") or "your scraper account"
                 telemetry.emit(
                     "BROWSER",
-                    f"Login wall reached after exhausting logged-out tiers ({final_url}). "
+                    f"Login wall reached after exhausting logged-out tiers ({nav_final_url}). "
                     f"Sign in with {scraper_id} in browser window (waiting up to "
                     f"{self.settings.browser_manual_challenge_wait_s}s)...",
                 )
-                body = await self._wait_for_login(page, body)
-            status = getattr(response, "status", 200) if response is not None else 200
-            final_url = getattr(page, "url", url) or url
+                body_html = await self._wait_for_login(page, body_html)
+            nav_status = getattr(response, "status", 200) if response is not None else 200
+            nav_final_url = getattr(page, "url", url) or url
             telemetry.emit(
                 "BROWSER",
-                f"loaded status={status} ({len(body)} chars) <- {final_url}",
+                f"loaded status={nav_status} ({len(body_html)} chars) <- {nav_final_url}",
             )
+            return int(nav_status), nav_final_url, body_html
+
+        try:
+            status, final_url, body = await asyncio.wait_for(_do_navigate(), timeout=hard_cap)
+        except TimeoutError as exc:
+            for t in xhr_tasks:
+                if not t.done():
+                    t.cancel()
+            raise FetchFailed(
+                f"Browser navigation exceeded {hard_cap:.0f}s hard cap for {url}"
+            ) from exc
         except (TierUnavailable, FetchFailed):
             raise
         except Exception as exc:  # noqa: BLE001 - transport errors are fetch errors
             raise FetchFailed(f"Browser navigation failed for {url}: {exc}") from exc
         finally:
             try:
-                await page.close()
+                await asyncio.wait_for(page.close(), timeout=5.0)
             except Exception:  # noqa: BLE001 - closing must never mask the result
                 pass
         self._pages += 1

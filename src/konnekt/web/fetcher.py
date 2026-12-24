@@ -205,6 +205,20 @@ class Fetcher:
                 )
                 self.cache.put(result)
                 return result
+            if response.body and response.body.strip():
+                self.cache.put(
+                    FetchResult(
+                        normalized,
+                        response.url,
+                        response.status,
+                        response.body,
+                        "",
+                        tier,
+                        False,
+                        classification in ("blocked", "challenge", "rate_limited"),
+                        clock.utcnow_iso(),
+                    )
+                )
             if classification == "thin" and tier < ceiling:
                 telemetry.emit(
                     "WARN",

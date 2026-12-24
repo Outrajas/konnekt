@@ -76,8 +76,17 @@ def unregister_listener(fn: Callable[[str, str, dict[str, object]], None]) -> No
             _LISTENERS.remove(fn)
 
 
+_EMIT_COUNT = 0
+
+
+def get_line_count() -> int:
+    """Return total telemetry lines emitted in this process."""
+    return _EMIT_COUNT
+
+
 def emit(tag: str, message: str, **fields: object) -> None:
     """Emit a live terminal telemetry event when live mode is active or listeners exist."""
+    global _EMIT_COUNT
     listeners = list(_LISTENERS)
     live = is_live()
     if not live and not listeners:
@@ -87,6 +96,7 @@ def emit(tag: str, message: str, **fields: object) -> None:
         stamp = datetime.now().strftime("%H:%M:%S")
         style = _TAG_STYLES.get(clean_tag, "white")
         with _LOCK:
+            _EMIT_COUNT += 1
             _CONSOLE.print(f"[dim]{stamp}[/] [{style}][{clean_tag}][/] {message}")
     for fn in listeners:
         try:

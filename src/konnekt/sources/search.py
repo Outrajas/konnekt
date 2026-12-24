@@ -46,10 +46,13 @@ class SearxngProvider:
         for row in rows:
             if not isinstance(row, dict) or not row.get("title") or not row.get("url"):
                 continue
+            row_url = str(row["url"]).strip()
+            if not urlsplit(row_url).hostname:
+                continue
             hits.append(
                 SearchHit(
                     title=str(row["title"]),
-                    url=str(row["url"]),
+                    url=row_url,
                     snippet=str(row.get("content") or ""),
                 )
             )
@@ -417,6 +420,8 @@ class CompositeSearchProvider:
         for name, provider in self.providers:
             if name in self._disabled:
                 continue
+            if name in {"ddg-browser", "google-browser"} and any_succeeded:
+                continue
             self._last_provider = name
             try:
                 telemetry.emit("SEARCH", f"[{name}] {query}")
@@ -439,6 +444,8 @@ class CompositeSearchProvider:
                         or "unexpected response" in err_msg
                         or "jsondecodeerror" in err_name.lower()
                     )
+                ) or (
+                    name == "mojeek" and ("blocked" in err_name.lower() or "403" in err_msg)
                 ) or (
                     name == "ddgs" and "not installed" in err_msg
                 ) or "robots.txt disallows" in err_msg:
@@ -466,9 +473,9 @@ def build_search_provider(
     chain: list[tuple[str, SearchProvider]] = []
     if getattr(settings, "searxng_base_url", None):
         chain.append(("searxng", SearxngProvider(settings.searxng_base_url, fetcher=router)))
+    chain.append(("bing", BingSearchProvider(fetcher=router)))
     chain.append(("ddg", DuckDuckGoProvider(fetcher=router)))
     chain.append(("ddgs", DdgsSearchProvider(fetcher=router)))
-    chain.append(("bing", BingSearchProvider(fetcher=router)))
     chain.append(("mojeek", MojeekProvider(fetcher=router)))
     if getattr(settings, "browser_enabled", False):
         chain.append(("ddg-browser", BrowserDuckDuckGoProvider(fetcher=router)))

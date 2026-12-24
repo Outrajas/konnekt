@@ -446,3 +446,42 @@ async def test_groq_json_validate_failed_retries_without_response_format(tmp_pat
         assert "response_format" in payloads[0]
         assert "response_format" not in payloads[1]
         assert "max_tokens" not in payloads[1]
+
+
+def test_postprocess_role_prefers_local_model_over_remote(tmp_path) -> None:
+    s = make_settings(tmp_path).model_copy(
+        update={
+            "llm_model": "openai/gpt-oss-20b",
+            "llm_local_base_url": "http://127.0.0.1:11434",
+            "llm_local_model": "qwen3.5:4b",
+            "llm_postprocess_model": "Qwythos-9B",
+            "llm_remote_enabled": True,
+        }
+    )
+    client = LLMClient(s)
+    eps = client._endpoints(role="postprocess")
+    assert len(eps) == 1
+    assert eps[0][0].startswith("http://127.0.0.1:11434")
+    assert eps[0][2] == "Qwythos-9B"
+
+
+@pytest.mark.asyncio
+async def test_tunneled_ollama_uses_native_chat_for_qwythos(tmp_path) -> None:
+    s = make_settings(tmp_path).model_copy(
+        update={
+            "llm_model": "openai/gpt-oss-20b",
+            "llm_local_base_url": "https://colab-qwythos.trycloudflare.com",
+            "llm_postprocess_model": "hf.co/empero-ai/Qwythos-9B:Q4_K_M",
+            "llm_remote_enabled": True,
+        }
+    )
+    client = LLMClient(s)
+    with respx.mock(assert_all_called=True) as mock:
+        route = mock.post("https://colab-qwythos.trycloudflare.com/api/chat").mock(
+            return_value=Response(200, json={"message": {"content": '{"ok": true}'}})
+        )
+        res = await client.chat_json("sys", "page", Ping, role="postprocess")
+    assert res.ok is True
+    sent = route.calls[0].request.content.decode("utf-8")
+    assert '"think": false' in sent.lower() or '"think":false' in sent.lower()
+    assert '"format": "json"' in sent.lower() or '"format":"json"' in sent.lower()

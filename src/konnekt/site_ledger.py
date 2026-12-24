@@ -75,6 +75,23 @@ def ensure_schema(conn: sqlite3.Connection) -> None:
     conn.execute(
         "CREATE INDEX IF NOT EXISTS idx_site_intel_arch ON site_intelligence(js_architecture)"
     )
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS discovered_source (
+            host TEXT PRIMARY KEY,
+            source_kind TEXT NOT NULL DEFAULT 'unknown',
+            info_types_json TEXT NOT NULL DEFAULT '[]',
+            visits INTEGER NOT NULL DEFAULT 0,
+            people_found INTEGER NOT NULL DEFAULT 0,
+            emails_found INTEGER NOT NULL DEFAULT 0,
+            personal_emails_found INTEGER NOT NULL DEFAULT 0,
+            yield_score REAL NOT NULL DEFAULT 0.0,
+            dork_enabled INTEGER NOT NULL DEFAULT 1,
+            notes TEXT NOT NULL DEFAULT '',
+            updated_at TEXT NOT NULL
+        )
+        """
+    )
     conn.commit()
 
 
@@ -138,13 +155,76 @@ def _row_to_intel(row: sqlite3.Row) -> SiteIntel:
     )
 
 
-def _merge_unique(existing: list[str], additions: list[str], *, limit: int = 12) -> list[str]:
+def _merge_unique(existing: list[str], additions: list[str], *, limit: int = 24) -> list[str]:
     out = list(existing)
     for item in additions:
         clean = item.strip()
         if clean and clean not in out:
             out.append(clean)
     return out[:limit]
+
+
+_NON_COMPANY_LEDGER_DOMAINS: tuple[str, ...] = (
+    "wikipedia.org",
+    "wikidata.org",
+    "howstuffworks.com",
+    "linkedin.com",
+    "wellfound.com",
+    "github.com",
+    "apps.microsoft.com",
+    "glassdoor.com",
+    "glassdoor.co.in",
+    "indeed.com",
+    "naukri.com",
+    "instahyre.com",
+    "foundit.in",
+    "g2.com",
+    "crunchbase.com",
+    "bing.com",
+    "duckduckgo.com",
+    "youtube.com",
+    "imdb.com",
+)
+
+_NOISY_HINT_HOSTS: tuple[str, ...] = (
+    "bing.com",
+    "duckduckgo.com",
+    "google.com",
+    "facebook.com",
+    "instagram.com",
+    "twitter.com",
+    "x.com",
+    "youtube.com",
+    "tiktok.com",
+    "wikipedia.org",
+)
+
+
+def is_non_company_ledger_domain(domain: str) -> bool:
+    """Return True for third-party portals, wikis, search engines, and job boards."""
+    d = _normalize_domain(domain)
+    if not d:
+        return True
+    return any(d == blocked or d.endswith("." + blocked) for blocked in _NON_COMPANY_LEDGER_DOMAINS)
+
+
+def clean_link_hints(hints: list[str] | None) -> list[str]:
+    """Filter out search-engine redirects, dictionary/nav noise, and social domains."""
+    out: list[str] = []
+    for raw in hints or []:
+        url = (raw or "").strip()
+        if not url:
+            continue
+        if url.startswith(("http://", "https://")):
+            host = _normalize_domain(url)
+            low = url.lower()
+            if "/ck/a" in low or "/url?" in low:
+                continue
+            if any(host == bad or host.endswith("." + bad) for bad in _NOISY_HINT_HOSTS):
+                continue
+        if url not in out:
+            out.append(url)
+    return out
 
 
 def _normalize_domain(domain_or_url: str) -> str:
@@ -161,9 +241,7 @@ def lookup_site_intel(db_path: Path, domain_or_url: str) -> SiteIntel | None:
     conn = connect(db_path)
     try:
         ensure_schema(conn)
-        row = conn.execute(
-            "SELECT * FROM site_intelligence WHERE domain=?", (domain,)
-        ).fetchone()
+        row = conn.execute("SELECT * FROM site_intelligence WHERE domain=?", (domain,)).fetchone()
         return _row_to_intel(row) if row else None
     finally:
         conn.close()
@@ -174,9 +252,9 @@ def retrieve_rag_context(
     domain_or_url: str,
     *,
     js_architecture: str = "",
-    limit: int = 3,
+    limit: int = 6,
 ) -> str:
-    """Build a compact RAG hint block from exact domain intel + similar JS architectures."""
+    """Build a compact RAG hint block from exact domain intel, similar JS archs, & top sources."""
     domain = _normalize_domain(domain_or_url)
     if not domain or not Path(db_path).exists():
         return ""
@@ -191,8 +269,8 @@ def retrieve_rag_context(
             intel = _row_to_intel(exact_row)
             lines.append(
                 f"- Exact domain ({intel.domain}): arch={intel.js_architecture}, "
-                f"tier={intel.preferred_tier}, people_paths={intel.people_paths}, "
-                f"hints={intel.hint_selectors[:5]}"
+                f"tier={intel.preferred_tier}, people_paths={intel.people_paths[:8]}, "
+                f"link_hints={intel.link_hints[:6]}, hints={intel.hint_selectors[:6]}"
             )
             if not js_architecture:
                 js_architecture = intel.js_architecture
@@ -207,9 +285,135 @@ def retrieve_rag_context(
                 if sim.people_paths or sim.hint_selectors:
                     lines.append(
                         f"- Similar {js_architecture} site ({sim.domain}): "
-                        f"people_paths={sim.people_paths[:3]}, hints={sim.hint_selectors[:4]}"
+                        f"people_paths={sim.people_paths[:5]}, hints={sim.hint_selectors[:4]}"
                     )
+        ds_rows = conn.execute(
+            """
+            SELECT host, source_kind, yield_score
+            FROM discovered_source
+            WHERE dork_enabled = 1 AND yield_score > 0
+              AND source_kind IN ('people_directory', 'dev_profile', 'press_blog')
+            ORDER BY yield_score DESC, emails_found DESC
+            LIMIT 8
+            """
+        ).fetchall()
+        if ds_rows:
+            hosts_summary = ", ".join(
+                f"{r['host']}({r['source_kind']}:{float(r['yield_score']):.1f})"
+                for r in ds_rows
+            )
+            lines.append(f"- High-yield external sources: {hosts_summary}")
         return "\n".join(lines)
+    finally:
+        conn.close()
+
+
+def get_walk_heuristics(
+    db_path: Path,
+    domain_or_url: str,
+    *,
+    limit: int = 8,
+) -> dict[str, object]:
+    """Return ledger-derived heuristics (paths, hints, tiers, dead 404 paths, yield hosts)."""
+    empty: dict[str, object] = {
+        "preferred_tier": 1,
+        "js_architecture": "unknown",
+        "exact_people_paths": [],
+        "similar_people_paths": [],
+        "link_hints": [],
+        "hint_selectors": [],
+        "dead_paths": set(),
+        "high_yield_hosts": {},
+    }
+    domain = _normalize_domain(domain_or_url)
+    if not domain or not Path(db_path).exists():
+        return empty
+    conn = connect(db_path)
+    try:
+        ensure_schema(conn)
+        preferred_tier = 1
+        js_arch = "unknown"
+        exact_paths: list[str] = []
+        link_hints: list[str] = []
+        hint_selectors: list[str] = []
+
+        exact_row = conn.execute(
+            "SELECT * FROM site_intelligence WHERE domain=?", (domain,)
+        ).fetchone()
+        if exact_row:
+            intel = _row_to_intel(exact_row)
+            preferred_tier = intel.preferred_tier or 1
+            js_arch = intel.js_architecture or "unknown"
+            if js_arch in {"spa-csr-shell", "cloudflare-gated", "akamai-gated"}:
+                preferred_tier = max(preferred_tier, 3)
+            exact_paths = list(intel.people_paths)
+            link_hints = clean_link_hints(intel.link_hints)
+            hint_selectors = list(intel.hint_selectors)
+
+        similar_paths: list[str] = []
+        if js_arch and js_arch != "unknown":
+            sim_rows = conn.execute(
+                "SELECT people_paths_json, hint_selectors_json FROM site_intelligence "
+                "WHERE js_architecture=? AND domain!=? "
+                "ORDER BY fast_path_hits DESC, visits DESC LIMIT ?",
+                (js_arch, domain, limit),
+            ).fetchall()
+        else:
+            sim_rows = conn.execute(
+                "SELECT people_paths_json, hint_selectors_json FROM site_intelligence "
+                "WHERE people_paths_json != '[]' AND domain!=? "
+                "ORDER BY fast_path_hits DESC, visits DESC LIMIT ?",
+                (domain, limit),
+            ).fetchall()
+        for r in sim_rows:
+            for p in json.loads(r["people_paths_json"] or "[]"):
+                ps = str(p or "").strip()
+                if ps and ps not in similar_paths and ps not in exact_paths:
+                    similar_paths.append(ps)
+            for sel in json.loads(r["hint_selectors_json"] or "[]"):
+                ss = str(sel or "").strip()
+                if ss and ss not in hint_selectors:
+                    hint_selectors.append(ss)
+
+        dead_paths: set[str] = set()
+        has_page = conn.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='page'"
+        ).fetchone()
+        if has_page:
+            dead_rows = conn.execute(
+                "SELECT url FROM page "
+                "WHERE (host=? OR host=?) AND status_code IN (404, 410) LIMIT 40",
+                (domain, f"www.{domain}"),
+            ).fetchall()
+            for r in dead_rows:
+                p = urlsplit(str(r["url"] or "")).path.rstrip("/") or "/"
+                dead_paths.add(p)
+
+        high_yield_hosts: dict[str, float] = {}
+        ds_rows = conn.execute(
+            """
+            SELECT host, yield_score
+            FROM discovered_source
+            WHERE dork_enabled = 1 AND yield_score > 0
+            ORDER BY yield_score DESC, emails_found DESC, visits DESC
+            LIMIT 30
+            """
+        ).fetchall()
+        for r in ds_rows:
+            h = _normalize_domain(str(r["host"] or ""))
+            if h:
+                high_yield_hosts[h] = float(r["yield_score"] or 0.0)
+
+        return {
+            "preferred_tier": preferred_tier,
+            "js_architecture": js_arch,
+            "exact_people_paths": exact_paths[:16],
+            "similar_people_paths": similar_paths[:12],
+            "link_hints": link_hints[:16],
+            "hint_selectors": hint_selectors[:16],
+            "dead_paths": dead_paths,
+            "high_yield_hosts": high_yield_hosts,
+        }
     finally:
         conn.close()
 
@@ -231,13 +435,14 @@ def record_site_intel(
 ) -> SiteIntel | None:
     """Persist or merge observed site architecture, paths, and selector hints."""
     domain = _normalize_domain(domain_or_url)
-    if not domain:
+    if not domain or is_non_company_ledger_domain(domain):
         return None
     arch = detect_js_architecture(html) if html else "unknown"
     detected_sel = detect_hint_selectors(html) if html else []
     new_selectors = list(selectors or []) + detected_sel
     p_paths = [people_path] if people_path else []
     j_paths = [job_path] if job_path else []
+    cleaned_hints = clean_link_hints(link_hints)
 
     conn = connect(db_path)
     try:
@@ -258,7 +463,7 @@ def record_site_intel(
             merged_p = _merge_unique(prev.people_paths, p_paths)
             merged_j = _merge_unique(prev.job_paths, j_paths)
             merged_sel = _merge_unique(prev.hint_selectors, new_selectors)
-            merged_hints = _merge_unique(prev.link_hints, list(link_hints or []))
+            merged_hints = _merge_unique(clean_link_hints(prev.link_hints), cleaned_hints)
             merged_pattern = email_pattern or prev.email_pattern
             merged_notes = notes or prev.notes
             visits = prev.visits + 1
@@ -270,7 +475,7 @@ def record_site_intel(
             merged_p = _merge_unique([], p_paths)
             merged_j = _merge_unique([], j_paths)
             merged_sel = _merge_unique([], new_selectors)
-            merged_hints = _merge_unique([], list(link_hints or []))
+            merged_hints = _merge_unique([], cleaned_hints)
             merged_pattern = email_pattern
             merged_notes = notes
             visits = 1
@@ -317,12 +522,9 @@ def record_site_intel(
         conn.commit()
         telemetry.emit(
             "CACHE",
-            f"site-ledger updated {domain}: arch={merged_arch} "
-            f"paths={merged_p[:3]} hits={fp_hits}",
+            f"site-ledger updated {domain}: arch={merged_arch} paths={merged_p[:3]} hits={fp_hits}",
         )
-        row = conn.execute(
-            "SELECT * FROM site_intelligence WHERE domain=?", (domain,)
-        ).fetchone()
+        row = conn.execute("SELECT * FROM site_intelligence WHERE domain=?", (domain,)).fetchone()
         return _row_to_intel(row) if row else None
     finally:
         conn.close()
@@ -345,5 +547,82 @@ def list_site_intel(db_path: Path, *, domain_filter: str = "") -> list[SiteIntel
                 "SELECT * FROM site_intelligence ORDER BY fast_path_hits DESC, visits DESC"
             ).fetchall()
         return [_row_to_intel(r) for r in rows]
+    finally:
+        conn.close()
+
+
+def record_discovered_source(
+    conn: sqlite3.Connection,
+    *,
+    host: str,
+    source_kind: str,
+    info_types: list[str],
+    visits: int,
+    people_found: int,
+    emails_found: int,
+    personal_emails_found: int,
+    yield_score: float,
+    dork_enabled: bool = True,
+    notes: str = "",
+) -> None:
+    """Upsert a visited host and what information it yielded into discovered_source."""
+    norm = _normalize_domain(host)
+    if not norm:
+        return
+    now = clock.utcnow_iso()
+    conn.execute(
+        """
+        INSERT INTO discovered_source (
+            host, source_kind, info_types_json, visits, people_found,
+            emails_found, personal_emails_found, yield_score, dork_enabled, notes, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT(host) DO UPDATE SET
+            source_kind=excluded.source_kind,
+            info_types_json=excluded.info_types_json,
+            visits=excluded.visits,
+            people_found=excluded.people_found,
+            emails_found=excluded.emails_found,
+            personal_emails_found=excluded.personal_emails_found,
+            yield_score=excluded.yield_score,
+            dork_enabled=excluded.dork_enabled,
+            notes=excluded.notes,
+            updated_at=excluded.updated_at
+        """,
+        (
+            norm,
+            source_kind,
+            json.dumps(sorted(set(info_types))),
+            visits,
+            people_found,
+            emails_found,
+            personal_emails_found,
+            round(yield_score, 3),
+            1 if dork_enabled else 0,
+            notes,
+            now,
+        ),
+    )
+
+
+def get_spanning_dork_hosts(db_path: Path, *, limit: int = 6) -> list[str]:
+    """Return top high-yield third-party source hosts learned from prior runs."""
+    if not Path(db_path).exists():
+        return []
+    conn = connect(db_path)
+    try:
+        ensure_schema(conn)
+        rows = conn.execute(
+            """
+            SELECT host
+            FROM discovered_source
+            WHERE dork_enabled = 1
+              AND source_kind IN ('people_directory', 'dev_profile', 'press_blog', 'job_board')
+              AND yield_score > 0
+            ORDER BY yield_score DESC, emails_found DESC, visits DESC
+            LIMIT ?
+            """,
+            (limit,),
+        ).fetchall()
+        return [str(r["host"]) for r in rows if r["host"]]
     finally:
         conn.close()

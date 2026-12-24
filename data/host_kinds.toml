@@ -6,4 +6,23 @@ talk_domains = [
   "neurips.cc",
   "usenix.org",
 ]
-personal_site_domains = []
+personal_site_domains = [
+  "github.io",
+  "gitlab.io",
+  "substack.com",
+  "medium.com",
+  "dev.to",
+  "hashnode.dev",
+  "huggingface.co",
+  "notion.site",
+  "vercel.app",
+  "netlify.app",
+  "pages.dev",
+  "carrd.co",
+  "about.me",
+  "linktr.ee",
+  "read.cv",
+  "bento.me",
+  "wordpress.com",
+  "blogspot.com",
+]

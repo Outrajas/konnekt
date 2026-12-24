@@ -152,15 +152,15 @@ async def test_budget_spacing_and_independent_host_locks(tmp_path) -> None:
 
 
 def test_default_policy_keeps_tier_three_off_and_platforms_require_opt_in() -> None:
-    from konnekt.config import settings
+    default_settings = Settings(_env_file=None)
 
-    policy = DomainPolicy.load(settings.domain_policy_path)
+    policy = DomainPolicy.load(default_settings.domain_policy_path)
     # The default rule may *reach* Tier 3, but the process switch
     # (KONNEKT_BROWSER_ENABLED) defaults to off, so nothing launches a browser
     # unless the operator asks for it.
     assert policy.default.max_tier == 3
     assert policy.default.allow_browser is True
-    assert settings.browser_enabled is False
+    assert default_settings.browser_enabled is False
     assert not policy.default.allow_challenge_solving
     assert policy.budget_key("jobs.linkedin.com") == "linkedin.com"
     for platform in ("linkedin.com", "indeed.com", "glassdoor.com"):

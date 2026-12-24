@@ -85,6 +85,25 @@ async def fetch_markdown(
                         or str(md or "")
                     )
                     if text.strip():
+                        if hasattr(router, "cache"):
+                            from html import escape as _html_escape
+
+                            from konnekt import clock as _clock
+                            from konnekt.web import FetchResult as _FetchResult
+
+                            router.cache.put(
+                                _FetchResult(
+                                    url,
+                                    url,
+                                    200,
+                                    f"<html><body><article>{_html_escape(text)}</article></body></html>",
+                                    "",
+                                    3,
+                                    False,
+                                    False,
+                                    _clock.utcnow_iso(),
+                                )
+                            )
                         return text[:max_chars]
             except Exception as exc:  # noqa: BLE001
                 telemetry.emit("WARN", f"crawl4ai fallback to Fetcher ({type(exc).__name__})")
@@ -110,6 +129,25 @@ async def fetch_markdown(
                 async with httpx.AsyncClient(timeout=cfg.http_timeout_seconds) as client:
                     resp = await client.get(jina_url, headers=headers)
                     if resp.status_code == 200 and len(resp.text.strip()) > len(md.strip()):
+                        if hasattr(router, "cache"):
+                            from html import escape as _html_escape
+
+                            from konnekt import clock as _clock
+                            from konnekt.web import FetchResult as _FetchResult
+
+                            router.cache.put(
+                                _FetchResult(
+                                    url,
+                                    jina_url,
+                                    200,
+                                    f"<html><body><article>{_html_escape(resp.text)}</article></body></html>",
+                                    "",
+                                    1,
+                                    False,
+                                    False,
+                                    _clock.utcnow_iso(),
+                                )
+                            )
                         return resp.text[:max_chars]
             except Exception as exc:  # noqa: BLE001
                 telemetry.emit("WARN", f"jina-reader failed ({type(exc).__name__})")

@@ -49,6 +49,17 @@ def _is_local_url(url: str | None) -> bool:
     return "127.0.0.1" in url or "localhost" in url
 
 
+def _is_ollama_endpoint(url: str | None, api_key: str | None = None) -> bool:
+    return _is_local_url(url) or api_key == "local-ollama"
+
+
+def _is_ollama_thinking_model(model: str | None, role: str = "default") -> bool:
+    low = (model or "").lower()
+    if "qwen3" in low:
+        return True
+    return role == "postprocess" and any(tok in low for tok in ("qwythos", "mythos"))
+
+
 def _normalize_local_base(url: str) -> str:
     cleaned = url.strip().rstrip("/")
     if not cleaned:
@@ -194,12 +205,7 @@ class LLMClient:
             # Pin to 1 model in memory at a time (prefer explicit role model, else local default).
             role_model = self._role_model(role)
             pinned = (
-                role_model
-                or primary_local_model
-                or default_local
-                or fast
-                or reasoning
-                or drafting
+                role_model or primary_local_model or default_local or fast or reasoning or drafting
             )
             return [pinned] if pinned else []
         seen: list[str] = []
@@ -279,14 +285,21 @@ class LLMClient:
         local_eps = self._local_endpoints(role=role)
         remote_ep = self._remote_endpoint()
 
-        if remote_ep and not (local_eps and self._remote_exhausted_today()):
+        if (
+            (role != "postprocess" or not local_eps)
+            and remote_ep
+            and not (local_eps and self._remote_exhausted_today())
+        ):
             endpoints.append(remote_ep)
 
         endpoints.extend(local_eps)
 
-        if not local_eps or (
-            getattr(self.settings, "llm_remote_enabled", True)
-            and not self._remote_exhausted_today()
+        if (role != "postprocess" or not local_eps) and (
+            not local_eps
+            or (
+                getattr(self.settings, "llm_remote_enabled", True)
+                and not self._remote_exhausted_today()
+            )
         ):
             fallback_key = self.settings.llm_fallback_api_key
             if (
@@ -319,7 +332,7 @@ class LLMClient:
         )
         try:
             async with httpx.AsyncClient(timeout=timeout) as client:
-                if "qwen3" in target_model.lower():
+                if _is_ollama_thinking_model(target_model):
                     resp = await client.post(
                         f"{_ollama_root(base_url)}/api/chat",
                         json={
@@ -327,6 +340,7 @@ class LLMClient:
                             "messages": [{"role": "user", "content": "ping"}],
                             "stream": False,
                             "think": False,
+                            "keep_alive": "60m",
                             "options": {"num_predict": 1},
                         },
                     )
@@ -417,6 +431,7 @@ class LLMClient:
         prompt_version: str = "",
         role: Literal["default", "fast", "reasoning", "drafting", "postprocess"] = "default",
         max_tokens: int | None = None,
+        timeout_override: float | None = None,
     ) -> T:
         endpoints = self._endpoints(role=role)
         switch_on_limit = bool(getattr(self.settings, "llm_switch_on_limit", True))
@@ -430,7 +445,7 @@ class LLMClient:
             )
         )
         for index, (base_url, api_key, model) in enumerate(endpoints):
-            is_local = _is_local_url(base_url)
+            is_local = _is_ollama_endpoint(base_url, api_key)
             try:
                 if is_local and role == "drafting":
                     primary_timeout = float(
@@ -475,6 +490,20 @@ class LLMClient:
                     if last_exc is not None:
                         raise last_exc
                 if is_local:
+                    eff_timeout = (
+                        timeout_override
+                        if timeout_override is not None
+                        else (
+                            max(
+                                240.0,
+                                float(
+                                    getattr(self.settings, "llm_local_timeout_s", 180.0) or 180.0
+                                ),
+                            )
+                            if role == "postprocess"
+                            else None
+                        )
+                    )
                     return await self._complete_local(
                         base_url,
                         api_key,
@@ -486,6 +515,8 @@ class LLMClient:
                         prompt_version=prompt_version,
                         role=role,
                         max_tokens=eff_max_tokens,
+                        timeout_override=eff_timeout,
+                        max_attempts=1 if role == "postprocess" else None,
                     )
                 return await self._complete_remote(
                     base_url,
@@ -503,7 +534,7 @@ class LLMClient:
                 if (
                     not is_local
                     and switch_on_limit
-                    and any(_is_local_url(u) for u, _, _ in endpoints[index + 1 :])
+                    and any(_is_ollama_endpoint(u, k) for u, k, _ in endpoints[index + 1 :])
                 ):
                     self._mark_remote_exhausted_today()
                     telemetry.emit(
@@ -562,7 +593,7 @@ class LLMClient:
             + json.dumps(schema.model_json_schema(), ensure_ascii=False)
         )
         messages = [{"role": "system", "content": sys_prompt}, {"role": "user", "content": user}]
-        is_local = "127.0.0.1" in base_url or "localhost" in base_url
+        is_local = _is_ollama_endpoint(base_url, api_key)
         cache_allowed = is_local or bool(getattr(self.settings, "rolling_budget", False))
         cache_key = (
             model,
@@ -595,6 +626,7 @@ class LLMClient:
             model,
             messages,
             temperature,
+            role=role,
             max_tokens=max_tokens,
             timeout_override=timeout_override,
             max_attempts=max_attempts,
@@ -622,6 +654,7 @@ class LLMClient:
                 model,
                 repair_messages,
                 temperature,
+                role=role,
                 max_tokens=max_tokens,
                 timeout_override=timeout_override,
                 max_attempts=max_attempts,
@@ -648,15 +681,16 @@ class LLMClient:
         messages: list[dict[str, str]],
         temperature: float,
         *,
+        role: str = "default",
         max_tokens: int | None = None,
         timeout_override: float | None = None,
         max_attempts: int | None = None,
     ) -> str:
         headers = {"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"}
-        is_local = _is_local_url(base_url)
-        use_ollama_native = is_local and "qwen3" in (model or "").lower()
-        include_max_tokens = (
-            max_tokens is not None and not (not is_local and _is_reasoning_model(model))
+        is_local = _is_ollama_endpoint(base_url, api_key)
+        use_ollama_native = is_local and _is_ollama_thinking_model(model, role)
+        include_max_tokens = max_tokens is not None and not (
+            not is_local and _is_reasoning_model(model)
         )
         body: dict[str, object] = {
             "model": model,
@@ -703,13 +737,27 @@ class LLMClient:
                     options: dict[str, object] = {"temperature": temperature}
                     if cap_active and max_tokens is not None:
                         options["num_predict"] = max_tokens
+                    if role == "postprocess":
+                        est_tokens = max(
+                            8192,
+                            min(
+                                32768,
+                                (sum(len(str(m.get("content", ""))) for m in messages) // 3)
+                                + (max_tokens or 1000)
+                                + 1024,
+                            ),
+                        )
+                        options["num_ctx"] = est_tokens
                     request_body: dict[str, object] = {
                         "model": model,
                         "messages": messages,
                         "stream": False,
                         "think": False,
+                        "keep_alive": "60m",
                         "options": options,
                     }
+                    if format_supported and role == "postprocess":
+                        request_body["format"] = "json"
                     req_headers = {"Content-Type": "application/json"}
                 else:
                     target_url = endpoint
@@ -768,8 +816,7 @@ class LLMClient:
                         f"LLM 400 model={model}: {response.text[:240]}",
                     )
                     raise LLMProviderBadRequest(
-                        f"LLM provider returned HTTP {response.status_code}: "
-                        f"{response.text[:240]}"
+                        f"LLM provider returned HTTP {response.status_code}: {response.text[:240]}"
                     )
                 if response.is_error:
                     raise LLMOutputError(f"LLM provider returned HTTP {response.status_code}")

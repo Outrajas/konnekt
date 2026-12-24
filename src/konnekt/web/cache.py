@@ -40,7 +40,12 @@ class PageCache:
             row = conn.execute("SELECT * FROM page WHERE url_hash=?", (key,)).fetchone()
         finally:
             conn.close()
-        if row is None or datetime.fromisoformat(row["expires_at"]) <= datetime.now(UTC):
+        if (
+            row is None
+            or bool(row["blocked"])
+            or (row["status_code"] is not None and int(row["status_code"]) >= 400)
+            or datetime.fromisoformat(row["expires_at"]) <= datetime.now(UTC)
+        ):
             return None
         body_path = Path(row["body_path"]) if row["body_path"] else None
         if body_path is None or not body_path.exists():
