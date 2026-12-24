@@ -673,6 +673,8 @@ async def test_single_check_stepwise_pipeline_with_fakes(tmp_path: Path) -> None
                 fetched_at="2026-12-08T10:00:00+00:00",
             )
 
+    FakeFetcher.settings = settings
+
     async def fake_boards(_boards: list[str]):
         return [
             Job(

@@ -46,7 +46,16 @@ def slug_candidates(name: str) -> list[str]:
     for base in (compact, trimmed_compact, joined, "-".join(trimmed)):
         if base and base not in bases and len(base) >= 3:
             bases.append(base)
-    return [base + suffix for base in bases for suffix in SUFFIXES]
+    out: list[str] = []
+    for base in bases:
+        suffixes = (
+            (".ai", ".com", ".in", ".io", ".co", ".org", ".net", ".dev")
+            if ("ai" in tokens and base != compact)
+            else SUFFIXES
+        )
+        for suffix in suffixes:
+            out.append(base + suffix)
+    return out
 
 
 def resolves(domain: str, *, timeout: float = 4.0) -> bool:

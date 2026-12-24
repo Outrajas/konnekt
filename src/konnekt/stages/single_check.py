@@ -111,7 +111,8 @@ def _dork_queries(company: str | None = None, domain: str | None = None) -> list
         return [
             (
                 f'site:{domain} '
-                "(about OR team OR leadership OR people OR careers OR engineering OR blog)"
+                "(about OR team OR leadership OR people OR careers "
+                "OR engineering OR tech OR founders)"
             ),
             f'site:github.com "{company}"',
             f'site:linkedin.com/company "{company}"',
@@ -294,7 +295,7 @@ async def run_single_check(
     jan_start: bool = True,
     smtp_verify: bool = True,
     dry_run: bool = False,
-    use_llm: bool = False,
+    use_llm: bool = True,
     fetcher=None,
     search_provider=None,
     board_discover_fn: Callable[[list[str]], Awaitable[list[Job]]] | None = None,
@@ -844,13 +845,17 @@ async def run_single_check(
             if discovered_people
             else {"first_name": "Hiring", "last_name": "Team", "title": "Engineering"}
         )
+        has_llm_cfg = bool(
+            (settings.llm_api_key and settings.llm_base_url and settings.llm_model)
+            or (settings.llm_local_base_url and settings.llm_local_model)
+        )
         draft = await generate_draft_for_person(
             sample_person,
             {"email": verified_rows[0].email if verified_rows else ""},
             {"title": result.job_title, "location": chosen_job.location},
             {"skills": ["Python", "PyTorch", "FastAPI", "RAG"], "localities": ["Bengaluru"]},
             result.company,
-            dry_run=not use_llm,
+            dry_run=not (use_llm and has_llm_cfg),
         )
         result.draft_subject = draft.subject
         result.draft_body = draft.body

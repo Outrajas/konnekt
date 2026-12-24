@@ -416,3 +416,41 @@ def test_walk_cli_replay_mode_runs_offline_and_persists_result(monkeypatch) -> N
     assert result.exit_code == 0, result.output
     assert "Walk found: stop=email_found" in result.output
     assert persisted[0].candidates[0].email == "jane@acme.invalid"
+
+
+@pytest.mark.asyncio
+async def test_walk_follows_third_party_website_for_hints_and_personal_email() -> None:
+    pages = {
+        "https://acme.invalid/team": team_html(
+            ("https://devcommunity.example.org/speakers/jane-doe", "Speaker bio")
+        ),
+        "https://devcommunity.example.org/speakers/jane-doe": (
+            "<html><body><h1>Jane Doe</h1>"
+            "<p>Engineering Manager. Personal contact: jane.doe.dev@gmail.com</p>"
+            "</body></html>"
+        ),
+    }
+    calls: list[str] = []
+
+    async def fetch(url: str) -> WalkPage:
+        calls.append(url)
+        return WalkPage(url, pages[url])
+
+    async def no_llm(**kwargs):
+        raise LLMNotConfigured("deterministic")
+
+    result = await walk_person(
+        person_id=1,
+        contact=CONTACT,
+        fetch_fn=fetch,
+        llm_fn=no_llm,
+        verify_fn=noop_verify,
+        seed_urls_override=["https://acme.invalid/team"],
+        allow_third_party_hints=True,
+    )
+    assert calls == [
+        "https://acme.invalid/team",
+        "https://devcommunity.example.org/speakers/jane-doe",
+    ]
+    assert result.status == "found"
+    assert result.candidates[0].email == "jane.doe.dev@gmail.com"

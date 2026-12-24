@@ -100,6 +100,7 @@ async def walk_person(
     persist_fn: Callable[[WalkResult], Any] | None = None,
     min_confidence_to_emit: float = 0.4,
     established_pattern: str | None = None,
+    allow_third_party_hints: bool = True,
 ) -> WalkResult:
     """Run a bounded walk. All network/model/clock/persistence dependencies are injected."""
     limits = budget or WalkBudget()
@@ -208,7 +209,10 @@ async def walk_person(
             and target_named
         )
         person_controlled = (
-            host_kind in {"personal_site", "github", "gitlab"}
+            (
+                host_kind in {"personal_site", "github", "gitlab", "talk", "mail_archive"}
+                or (allow_third_party_hints and host_kind == "other")
+            )
             and target_named
             and reached_from_accepted
         )
@@ -260,6 +264,9 @@ async def walk_person(
         if accepted_page:
             proposed_order = [item.url for item in extraction.next_links] if extraction else []
             allowed_links: list[Link] = []
+            allowed_kinds = (
+                _ALLOWED_EDGE_KINDS | {"other"} if allow_third_party_hints else _ALLOWED_EDGE_KINDS
+            )
             for link in links:
                 link_host = urlsplit(link.url).hostname or ""
                 try:
@@ -267,7 +274,7 @@ async def walk_person(
                 except DeniedHost:
                     continue
                 kind = classify_host(link.url, company_domain=contact.domain)
-                if kind in _ALLOWED_EDGE_KINDS:
+                if kind in allowed_kinds:
                     allowed_links.append(link)
             allowed_links.sort(
                 key=lambda link: (

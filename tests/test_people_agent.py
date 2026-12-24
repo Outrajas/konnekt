@@ -295,3 +295,143 @@ def test_agent_result_shape():
     assert result.people == []
     assert result.pages == []
     assert result.tokens_used == 0
+
+
+def test_candidate_links_third_party_hints_mode():
+    html = """
+    <a href="https://github.com/acme-ai">GitHub</a>
+    <a href="https://acme.substack.com/p/founders">Substack</a>
+    <a href="/blog/team-story">Blog</a>
+    <a href="/careers">Careers</a>
+    <a href="https://www.linkedin.com/company/acme">LinkedIn</a>
+    <a href="/privacy">Privacy</a>
+    """
+    links = _candidate_links(
+        html, "https://acme.test/", allow_third_party=True, include_hints=True
+    )
+    assert "https://github.com/acme-ai" in links
+    assert "https://acme.substack.com/p/founders" in links
+    assert "https://acme.test/blog/team-story" in links
+    assert "https://acme.test/careers" in links
+    assert "https://www.linkedin.com/company/acme" not in links
+    assert "https://acme.test/privacy" not in links
+
+
+def test_agent_follows_third_party_hint_links():
+    pages = {
+        "https://acme.test/about": (
+            '<a href="https://github.com/acme-ai">GitHub</a>'
+            '<p>Engineering at Acme</p>'
+        ),
+        "https://github.com/acme-ai": (
+            "<h2>Rajesh Kumar</h2><p>Founder</p>"
+            "<p>Reach out: rajesh.kumar@gmail.com</p>"
+        ),
+    }
+    fetcher = _FakeFetcher(pages)
+    result = asyncio.run(
+        find_people_agentic(
+            "Acme", "https://acme.test/about", llm_client=False, fetcher=fetcher
+        )
+    )
+    assert "https://github.com/acme-ai" in fetcher.calls
+    assert any(p.name == "Rajesh Kumar" for p in result.people)
+    assert "rajesh.kumar@gmail.com" in result.emails_by_person.get("rajesh kumar", [])
+
+
+def test_agent_uses_ledger_heuristics_and_filters_noise_emails(tmp_path):
+    from konnekt import clock
+    from konnekt.db import connect, init_schema
+    from konnekt.site_ledger import ensure_schema, get_walk_heuristics, record_site_intel
+    from konnekt.sources.people_agent import _extract_page_emails
+
+    # Noise email filtering
+    noisy = _extract_page_emails(
+        "you@example.com 3bbe@o123.ingest.sentry.io a@host.local "
+        "foo@bar.mjs real.founder@gmail.com"
+    )
+    assert noisy == ["real.founder@gmail.com"]
+
+    db_path = tmp_path / "ledger.db"
+    conn = connect(db_path)
+    init_schema(conn)
+    ensure_schema(conn)
+    now = clock.utcnow_iso()
+    conn.execute(
+        "INSERT INTO page(url,url_hash,host,tier,status_code,blocked,fetched_at,expires_at) "
+        "VALUES('https://acme.test/about','h404','acme.test',1,404,0,?,?)",
+        (now, now),
+    )
+    conn.commit()
+    conn.close()
+
+    record_site_intel(
+        db_path,
+        domain_or_url="acme.test",
+        html='<div id="root"></div>',
+        people_path="/leadership",
+        link_hints=["https://github.com/acme-ai"],
+    )
+    heur = get_walk_heuristics(db_path, "https://acme.test/about")
+    assert "/leadership" in heur["exact_people_paths"]
+    assert "/about" in heur["dead_paths"]
+    assert int(heur["preferred_tier"]) >= 3
+
+    pages = {
+        "https://acme.test/leadership": "<h2>Neha Verma</h2><p>CTO</p><p>neha.verma@gmail.com</p>",
+        "https://github.com/acme-ai": "<h2>Rohan Mehta</h2><p>Co-Founder</p>",
+        "https://x.com/acme_ai": "<p>X profile</p>",
+        "https://medium.com/@acme": "<p>Medium post</p>",
+        "https://www.youtube.com/watch?v=abc": "<p>Video</p>",
+    }
+    fetcher = _FakeFetcher(pages)
+    result = asyncio.run(
+        find_people_agentic(
+            "Acme",
+            "https://acme.test/about",
+            llm_client=False,
+            fetcher=fetcher,
+            db_path=db_path,
+            deep_walk=True,
+            max_pages=16,
+            seed_urls=[
+                "https://www.youtube.com/watch?v=abc",
+                "https://x.com/acme_ai",
+                "https://medium.com/@acme",
+            ],
+        )
+    )
+    assert "https://acme.test/leadership" in fetcher.calls
+    assert "https://x.com/acme_ai" in fetcher.calls
+    assert "https://medium.com/@acme" in fetcher.calls
+    assert "https://www.youtube.com/watch?v=abc" not in fetcher.calls
+    assert any(p.name == "Neha Verma" for p in result.people)
+    assert "neha.verma@gmail.com" in result.emails_by_person.get("neha verma", [])
+
+
+def test_agent_proximity_email_and_offtopic_3rd_party_guard():
+    from konnekt.sources.people_agent import _email_near_person, _page_relevant_to_company
+
+    # Proximity prevents cloning 1 email across multiple unrelated headings on a page
+    html = (
+        "<h2>C-suite Speak</h2><p>Random leadership insights</p>"
+        "<h2>Rebecca Spoon</h2><p>Reach out at rebeccaspoont@gmail.com</p>"
+    )
+    assert _email_near_person("rebeccaspoont@gmail.com", "Rebecca Spoon", html, sole_person=False)
+    assert not _email_near_person(
+        "rebeccaspoont@gmail.com", "C-suite Speak", html, sole_person=False
+    )
+
+    # Third-party page guard blocks unrelated blogs that never mention company
+    assert not _page_relevant_to_company(
+        "<html><body><p>Assam GK MCQ and Munin Barua</p></body></html>",
+        "Flam",
+        "https://kihikila.in/post",
+        "https://flam.co",
+    )
+    assert _page_relevant_to_company(
+        "<html><body><p>Flam AR team contact</p></body></html>",
+        "Flam",
+        "https://medium.com/@flam/team",
+        "https://flam.co",
+    )
