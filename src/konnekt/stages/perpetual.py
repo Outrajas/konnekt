@@ -158,6 +158,14 @@ def _pick_companies_for_enrichment(
             """
             SELECT c.id, c.name, c.domain,
                    COALESCE(MAX(j.title), 'AI / ML Engineer') AS sample_role,
+                   COALESCE(
+                       MAX(
+                           COALESCE(j.title, '') || ' '
+                           || COALESCE(j.description, '') || ' '
+                           || COALESCE(j.salary_raw, '')
+                       ),
+                       ''
+                   ) AS pay_ctx,
                    COUNT(DISTINCT rr.id) AS research_runs,
                    COALESCE(MAX(rr.started_at), si.updated_at, '') AS last_attempted_at
             FROM company c
@@ -184,7 +192,7 @@ def _pick_companies_for_enrichment(
         name = str(row["name"] or "").strip()
         if not dom or is_synthetic_domain(dom) or dom in seen or _is_garbage_company_name(name):
             continue
-        excluded, _ = is_excluded_low_value_company(name, "")
+        excluded, _ = is_excluded_low_value_company(name, str(row["pay_ctx"] or ""))
         if excluded:
             continue
         selected.append((int(row["id"]), name, dom, str(row["sample_role"] or "")))
@@ -573,7 +581,7 @@ async def run_perpetual_loop(
                     if _is_garbage_company_name(job.company):
                         continue
                     excluded, _ = is_excluded_low_value_company(
-                        job.company, job.description or ""
+                        job.company, f"{job.title} {job.description or ''}".strip()
                     )
                     if excluded:
                         continue
@@ -678,6 +686,14 @@ def _pick_all_companies_for_deep_walk(
             """
             SELECT c.id, c.name, c.domain,
                    COALESCE(MAX(j.title), 'AI / ML Engineer') AS sample_role,
+                   COALESCE(
+                       MAX(
+                           COALESCE(j.title, '') || ' '
+                           || COALESCE(j.description, '') || ' '
+                           || COALESCE(j.salary_raw, '')
+                       ),
+                       ''
+                   ) AS pay_ctx,
                    CASE
                        WHEN si.domain IS NOT NULL OR COUNT(DISTINCT rr.id) > 0 THEN 0
                        ELSE 1
@@ -730,7 +746,7 @@ def _pick_all_companies_for_deep_walk(
             or _is_garbage_company_name(name)
         ):
             continue
-        excluded, _ = is_excluded_low_value_company(name, "")
+        excluded, _ = is_excluded_low_value_company(name, str(row["pay_ctx"] or ""))
         if excluded:
             continue
         seen_doms.add(dom)
@@ -851,6 +867,14 @@ def _pick_companies_missing_hr_mail(
             """
             SELECT c.id, c.name, c.domain,
                    COALESCE(MAX(j.title), 'AI / ML Engineer') AS sample_role,
+                   COALESCE(
+                       MAX(
+                           COALESCE(j.title, '') || ' '
+                           || COALESCE(j.description, '') || ' '
+                           || COALESCE(j.salary_raw, '')
+                       ),
+                       ''
+                   ) AS pay_ctx,
                    COUNT(DISTINCT p.id) AS tree_people,
                    CASE
                        WHEN si.domain IS NOT NULL OR dp.domain IS NOT NULL THEN 1
@@ -916,7 +940,7 @@ def _pick_companies_missing_hr_mail(
             or _is_garbage_company_name(name)
         ):
             continue
-        excluded, _ = is_excluded_low_value_company(name, "")
+        excluded, _ = is_excluded_low_value_company(name, str(row["pay_ctx"] or ""))
         if excluded:
             continue
         seen_doms.add(dom)

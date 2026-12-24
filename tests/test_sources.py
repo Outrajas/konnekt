@@ -199,12 +199,17 @@ def test_remote_boost_and_20k_pay_floor() -> None:
     assert m_rem.match_score > m_on.match_score
     assert len(filter_jobs_for_operator([remote_job])) == 1
 
-    assert passes_pay_floor(None, min_monthly_inr=20_000) is True
+    assert passes_pay_floor(None, min_monthly_inr=30_000) is True
     assert passes_pay_floor(
-        SalaryInfo(20_000, 25_000, "INR", "month", "20k"), min_monthly_inr=20_000
+        SalaryInfo(30_000, 35_000, "INR", "month", "30k"), min_monthly_inr=30_000
     )
     assert not passes_pay_floor(
-        SalaryInfo(15_000, 18_000, "INR", "month", "15k"), min_monthly_inr=20_000
+        SalaryInfo(25_000, 28_000, "INR", "month", "25k"), min_monthly_inr=30_000
     )
-    assert not is_excluded_low_value_company("GoodCo", "Intern stipend Rs 22,000/month")[0]
-    assert is_excluded_low_value_company("GoodCo", "Intern stipend Rs 15,000/month")[0]
+    assert not is_excluded_low_value_company("GoodCo", "Intern stipend Rs 35,000/month")[0]
+    assert is_excluded_low_value_company("GoodCo", "Intern stipend Rs 25,000/month")[0]
+    assert is_excluded_low_value_company("GoodCo", "AI Intern (Ahmedabad, Rs 20k/mo)")[0]
+    assert is_excluded_low_value_company("Anaxee", "Agentic AI Engineer Intern")[0]
+    assert not is_excluded_low_value_company(
+        "hussh", "Pay: ₹40,000/month fixed + up to ₹10,000/month variable"
+    )[0]

@@ -573,8 +573,9 @@ def test_filter_high_value_leads_and_concise_dash_free_drafts() -> None:
         "Impact Analytics", "₹13L CTC; internship ₹15K/month"
     )[0] is True
     assert is_excluded_low_value_company(
-        "Impact Analytics", "internship ₹15,000/month"
+        "Impact Analytics", "internship ₹25,000/month"
     )[0] is True
+    assert is_excluded_low_value_company("Anaxee", "")[0] is True
     assert is_excluded_low_value_company("DP World", "₹12-18 LPA")[0] is False
     assert is_excluded_low_value_company("Primenumbers Technologies", "₹50,000/month")[0] is False
 

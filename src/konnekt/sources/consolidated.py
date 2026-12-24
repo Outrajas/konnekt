@@ -439,9 +439,10 @@ _EXCLUDED_SERVICES_OR_WITCH = (
     "auronova",
     "acuvon",
     "go digital",
+    "anaxee",
 )
 _LOW_MONTHLY_STIPEND_RE = re.compile(
-    r"(?:intern|stipend)[^₹\d]{0,25}(?:₹|inr|rs\.?)\s*([0-9][0-9,]{0,6})\s*([kK]?)\s*(?:/\s*mo|per\s*month|month)",
+    r"(?:₹|inr|rs\.?)\s*([0-9][0-9,]*(?:\.\d+)?)\s*([kK]?)\s*(?:/\s*mo\b|per\s*month\b|/month\b|\bmonthly\b)",
     re.IGNORECASE,
 )
 
@@ -450,26 +451,29 @@ def is_excluded_low_value_company(
     company: str,
     pay_amount: str = "",
     *,
-    min_monthly_inr: int = 20000,
+    min_monthly_inr: int = 30000,
 ) -> tuple[bool, str]:
-    """Exclude WITCH / low-leverage IT-services firms and documented <20K/month internships."""
+    """Exclude WITCH/low-leverage IT-services, Anaxee, and <30K/month roles."""
     low_comp = (company or "").strip().lower()
     for term in _EXCLUDED_SERVICES_OR_WITCH:
         if re.search(rf"\b{re.escape(term)}\b", low_comp):
             return True, f"excluded_services_company:{term}"
+    monthly_amounts: list[int] = []
     for m in _LOW_MONTHLY_STIPEND_RE.finditer(pay_amount or ""):
-        amount = int(m.group(1).replace(",", ""))
-        if m.group(2):
-            amount *= 1000
-        if 0 < amount < min_monthly_inr:
-            return True, f"low_internship_stipend:{amount}"
+        raw_num = m.group(1).replace(",", "")
+        val = float(raw_num) * (1000.0 if m.group(2) else 1.0)
+        amount = int(round(val))
+        if amount >= 500:
+            monthly_amounts.append(amount)
+    if monthly_amounts and max(monthly_amounts) < min_monthly_inr:
+        return True, f"low_internship_stipend:{max(monthly_amounts)}"
     return False, ""
 
 
 def filter_high_value_leads(
     leads: list[OutreachReadyLead],
     *,
-    min_monthly_inr: int = 20000,
+    min_monthly_inr: int = 30000,
 ) -> list[OutreachReadyLead]:
     """Keep only non-services/non-WITCH leads meeting the minimum stipend bar."""
     kept: list[OutreachReadyLead] = []

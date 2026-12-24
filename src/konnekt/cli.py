@@ -1650,7 +1650,7 @@ async def _discover_selected_boards(
                 scored_jobs = []
                 for j in board_jobs:
                     sal = extract_salary(j.description or "")
-                    if not passes_pay_floor(sal, min_monthly_inr=20_000):
+                    if not passes_pay_floor(sal, min_monthly_inr=30_000):
                         continue
                     scored_jobs.append(match_job(j, op_profile))
                 collected.extend(scored_jobs)

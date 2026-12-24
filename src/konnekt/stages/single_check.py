@@ -146,7 +146,9 @@ def _pick_single_job(
     filtered: list[Job] = []
     excluded_count = 0
     for job in candidates:
-        excluded, _ = is_excluded_low_value_company(job.company, job.description or "")
+        excluded, _ = is_excluded_low_value_company(
+            job.company, f"{job.title} {job.description or ''}".strip()
+        )
         if excluded:
             excluded_count += 1
             continue

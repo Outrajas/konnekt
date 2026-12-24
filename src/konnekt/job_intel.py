@@ -174,9 +174,9 @@ def extract_salary(text: str) -> SalaryInfo | None:
 def passes_pay_floor(
     salary: SalaryInfo | None,
     *,
-    min_monthly_inr: int = 20_000,
+    min_monthly_inr: int = 30_000,
 ) -> bool:
-    """Return True if salary is unpublished or meets >= min_monthly_inr (default 20k INR/mo)."""
+    """Return True if salary is unpublished or meets >= min_monthly_inr (default 30k INR/mo)."""
     if salary is None:
         return True
     cur = (salary.currency or "").upper()
