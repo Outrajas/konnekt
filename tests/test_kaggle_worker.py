@@ -19,6 +19,8 @@ def test_kaggle_worker_cells_valid_python_and_dual_gpu_configured() -> None:
     assert "ThreadPoolExecutor" in cells[1]
     assert "os.replace(tmp_zip, OUT_ZIP)" in cells[1]
     assert "MAX_WALL_SECONDS" in cells[1]
+    assert "SAVE_EVERY_CHUNKS" in cells[1]
+    assert "_seed_prior_checkpoints" in cells[1]
 
 
 def test_kaggle_worker_coerces_malformed_llm_json_and_runs_dual_workers(
