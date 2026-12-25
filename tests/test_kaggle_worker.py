@@ -9,13 +9,27 @@ def _load_nb_cells() -> list[str]:
     return ["".join(c["source"]) for c in nb["cells"] if c.get("cell_type") == "code"]
 
 
-def test_kaggle_worker_cells_valid_python_and_dual_gpu_configured() -> None:
+def test_kaggle_worker_cells_valid_python_and_dual_gpu_configured(tmp_path: Path) -> None:
+    import subprocess
+    import sys
+
     cells = _load_nb_cells()
     assert len(cells) == 3
-    for src in cells:
+    for i, src in enumerate(cells):
         ast.parse(src)
+        cell_file = tmp_path / f"cell_{i}.py"
+        cell_file.write_text(src, encoding="utf-8")
+        # Catch undefined names (F821) across every notebook code cell
+        res = subprocess.run(
+            [sys.executable, "-m", "ruff", "check", "--select", "F821", str(cell_file)],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert res.returncode == 0, f"Cell {i} has undefined names:\n{res.stdout}\n{res.stderr}"
     assert "CUDA_VISIBLE_DEVICES" in cells[0]
     assert "11435" in cells[0]
+    assert "from pathlib import Path" in cells[0]
     assert "ThreadPoolExecutor" in cells[1]
     assert "os.replace(tmp_zip, OUT_ZIP)" in cells[1]
     assert "MAX_WALL_SECONDS" in cells[1]
